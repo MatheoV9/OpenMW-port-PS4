@@ -9,7 +9,7 @@ A port of [OpenMW 0.51](https://openmw.org) for the PS4 with GoldHEN. It lets yo
 
 **Port author:** MXV9
 
-> This repo doesn't include Morrowind or any Sony modules, and it can't help you get them.
+> This repo doesn't include Morrowind, and it can't help you get it.
 
 ![The launcher's Graphics tab, with a list of options and a short description of the selected one](docs/launcher-en.jpg)
 
@@ -25,7 +25,7 @@ A port of [OpenMW 0.51](https://openmw.org) for the PS4 with GoldHEN. It lets yo
 
 - A PS4 with GoldHEN.
 - Your own copy of Morrowind for PC.
-- `libScePigletv2VSH.sprx` and `libSceShaccVSH.sprx`, decrypted, from your own console. The program needs them to draw. They belong to Sony, so please don't ask for them or share them here.
+- `libScePigletv2VSH.sprx` and `libSceShaccVSH.sprx`, decrypted, from your own console. The program needs them to draw.
 
 ## Install
 
@@ -77,7 +77,7 @@ You also need the [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolcha
 
 **This isn't a one-step build yet.** The scripts use fixed paths (`/home/claude/mw`), and nobody has run the whole process from scratch on another machine. Use them as an exact reference for how each part was built.
 
-`pkg/hacer.sh` builds a pkg without Sony modules, which is the only kind you can share. With `MODULOS=/folder` it puts your own `.sprx` files inside, for your console only.
+`pkg/hacer.sh` builds the pkg. With `MODULOS=/folder` it also puts your own console's `.sprx` files inside, for personal use.
 
 ## License
 
