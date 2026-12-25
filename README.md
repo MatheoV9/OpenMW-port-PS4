@@ -25,7 +25,9 @@ This repo holds the port's source code, for anyone who wants to read it, learn f
 
 - A launcher made for the controller, with graphics settings, game options and mods. It's in English and Spanish.
 - Mods, as folders or as `.7z`, `.zip` and `.rar` files that you unpack on the console. Plugins, BSA files, textures, Lua, grass and post-processing effects are supported.
-- Graphics you can change while you play: press the touchpad.
+- Up to four mod lists, so you can switch between setups with L2 and R2.
+- Graphics you can change while you play: press the touchpad. The 3D resolution can also adjust itself to keep the fps up.
+- Saves you can copy to a USB drive and bring back.
 - An options window you can use with the D-pad.
 - Vibration and controller light that follow your health.
 

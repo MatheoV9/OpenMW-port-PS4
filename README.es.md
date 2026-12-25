@@ -25,7 +25,9 @@ En este repo está el código fuente del port, para quien quiera leerlo, aprende
 
 - Un lanzador hecho para el mando, con gráficos, opciones del juego y mods. Está en inglés y en español.
 - Mods, en carpetas o en archivos `.7z`, `.zip` y `.rar` que se descomprimen en la consola. Admite plugins, archivos BSA, texturas, Lua, pasto y efectos de posprocesado.
-- Gráficos que se cambian mientras jugás: apretá el panel táctil.
+- Hasta cuatro listas de mods, para pasar de una a otra con L2 y R2.
+- Gráficos que se cambian mientras jugás: apretá el panel táctil. La resolución 3D también puede ajustarse sola para mantener los fps.
+- Partidas que se pueden copiar a un USB y volver a traer.
 - Una ventana de opciones que se maneja con las flechas.
 - Vibración y luz del mando según la salud.
 

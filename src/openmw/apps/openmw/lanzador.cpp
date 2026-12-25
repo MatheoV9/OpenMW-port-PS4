@@ -1,6 +1,7 @@
 // Pantalla de inicio de OpenMW en PS4: jugar, mods, graficos y juego, con el mando. Autor: MXV9
 #include "lanzador.hpp"
 #include "lanzador_opciones.hpp"
+#include "lanzador_partidas.hpp"
 #include "idioma.hpp"
 #include "lanzador_archivo.hpp"
 #include "lanzador_datos.hpp"
@@ -367,6 +368,8 @@ namespace Lanzador
             Triangulo,
             L1,
             R1,
+            L2,
+            R2,
             Opciones
         };
 
@@ -530,10 +533,15 @@ namespace Lanzador
                     return jugar();
                 if (mPagina == 0)
                 {
+                    // dos columnas: jugar, buscar, idioma | copiar partidas, traer partidas
                     if (b == Arriba || b == Abajo)
-                        mFila = (mFila + (b == Abajo ? 1 : 2)) % 3;
-                    if (mFila == 2 && (b == Cruz || b == Izquierda || b == Derecha))
+                        mFila = mFila < 3 ? (mFila + (b == Abajo ? 1 : 2)) % 3 : 7 - mFila;
+                    if (b == Izquierda || b == Derecha)
+                        mFila = mFila >= 3 ? mFila - 3 : mFila == 0 ? 3 : 4;
+                    if (mFila == 2 && b == Cruz)
                         ponerIdioma(!Idioma::ingles());
+                    if (mFila >= 3 && b == Cruz && !mCopia.activo())
+                        mTrayendo = mFila == 4, mCopia.empezar({ mRutas.mRaices.begin() + 1, mRutas.mRaices.end() }, mRutas.mBase + "/userdata/saves", mFila == 4);
                     if (b == Cruz && mFila == 1)
                     {
                         guardarTodo();
@@ -552,6 +560,8 @@ namespace Lanzador
             void dibujar()
             {
                 seguirDescomprimiendo();
+                if (mCopia.activo() && mCopia.termino())
+                    mMensaje = mCopia.esperar();
                 d.empezar();
                 if (mSinIdioma)
                 {
@@ -573,6 +583,14 @@ namespace Lanzador
                     x += w + 64;
                 }
                 d.texto(F_texto, x - 30, 48, "R1", cSuave, .8f);
+                if (mPagina == 1 && !mMods.empty())
+                {
+                    const std::string p = T("Lista {}", std::to_string(perfil()));
+                    const float w = d.ancho(F_texto, p);
+                    d.texto(F_texto, W - 90 - 62 - w, 44, p, cOro);
+                    d.texto(F_texto, W - 90 - 62 - w - 62, 48, "L2", cSuave, .8f);
+                    d.texto(F_texto, W - 90 - 40, 48, "R2", cSuave, .8f);
+                }
                 if (mPagina == 0)
                     dibujarInicio();
                 else if (mPagina == 1)
@@ -667,6 +685,12 @@ namespace Lanzador
                 {
                     const bool sel = mFila == i, puede = i > 0 || mJuego.valido();
                     d.caja(90, y, i == 2 ? 620 : 480, 76, sel ? cOro : cFila);
+                    if (i < 2)
+                    {
+                        const bool este = mFila == 3 + i, ahora = mCopia.activo() && mTrayendo == (i == 1);
+                        d.caja(760, y, 700, 76, este ? cOro : cFila);
+                        d.texto(F_texto, 792, y + 19, T(ahora ? "Copiando…" : i == 0 ? "Copiar partidas a un USB" : "Traer partidas de un USB"), este ? cFondo : cTexto);
+                    }
                     d.texto(F_texto, 122, y + 19, i == 2 ? "Idioma / Language: " + std::string(Idioma::ingles() ? "English" : "Español") : T(botones[i]), !puede ? cSuave : sel ? cFondo : cTexto);
                 }
                 d.texto(F_texto, 90, y + 40, T("En el juego, apretá el touchpad para cambiar los gráficos."), cSuave, .9f);
@@ -683,6 +707,11 @@ namespace Lanzador
                 if (mDescompresor.activo())
                 {
                     mMensaje = T("Esperá a que termine de descomprimir.");
+                    return false;
+                }
+                if (mCopia.activo())
+                {
+                    mMensaje = T("Esperá a que termine de copiar.");
                     return false;
                 }
                 std::string error;
@@ -728,8 +757,13 @@ namespace Lanzador
             // ------------------------------------------------------------ mods
             void tocarMods(Boton b)
             {
-                if (b == Triangulo && mDescompresor.activo())
+                if (mDescompresor.activo() && (b == Triangulo || b == L2 || b == R2))
                     return;
+                if (b == L2 || b == R2)
+                {
+                    cambiarPerfil(b == R2 ? 1 : 3);
+                    return;
+                }
                 if (b == Triangulo || (mMods.empty() && b == Cruz))
                 {
                     guardarTodo();
@@ -790,6 +824,38 @@ namespace Lanzador
                     revisarMaestros(mMods, mJuego);
                     armarEfectos();
                 }
+            }
+
+            // Cuatro listas de mods: cada una recuerda cuales estan activos, su orden y el uso de cada plugin.
+            int perfil() const { return std::clamp(std::atoi(mEstado.propio("perfil", "1").c_str()), 1, 4); }
+
+            void cambiarPerfil(int d)
+            {
+                const auto archivo = [this](int p) { return mRutas.mBase + "/config/mods-" + std::to_string(p) + ".cfg"; };
+                mMoviendo = -1;
+                guardarMods(mMods, mEstado);
+                Estado este, otro;
+                este.mOrden = mEstado.mOrden;
+                este.mPlugins = mEstado.mPlugins;
+                if (!este.guardar(archivo(perfil())))
+                {
+                    mMensaje = T("No se pudo guardar en /data/openmw.");
+                    return;
+                }
+                const int nuevo = (perfil() - 1 + d) % 4 + 1;
+                std::error_code e;
+                if (fs::exists(archivo(nuevo), e)) // la primera vez arranca igual a la lista de la que viene
+                {
+                    otro.cargar(archivo(nuevo));
+                    mEstado.mOrden = otro.mOrden;
+                    mEstado.mPlugins = otro.mPlugins;
+                }
+                mEstado.mPropios["perfil"] = std::to_string(nuevo);
+                revisar();
+                guardarTodo();
+                mFila = mTope = 0;
+                const auto n = std::count_if(mMods.begin(), mMods.end(), [](const Mod& m) { return m.mActivo; });
+                mMensaje = n == 0 ? T("Sin mods activos") : n == 1 ? T("1 mod activo") : T("{} mods activos", std::to_string(n));
             }
 
             // ---------------------------------------------------- mods comprimidos
@@ -1197,7 +1263,8 @@ namespace Lanzador
             std::string mMensaje, mUltimoError, mCulpable;
             Descompresor mDescompresor;
             std::vector<fs::path> mCola; // el primero es el que se esta abriendo
-            bool mSinIdioma = false;
+            CopiaPartidas mCopia;
+            bool mSinIdioma = false, mTrayendo = false;
             int mPagina = 0, mFila = 0, mTope = 0, mMoviendo = -1;
         };
 
@@ -1231,6 +1298,8 @@ namespace Lanzador
                     case SDLK_y: return Triangulo;
                     case SDLK_q: return L1;
                     case SDLK_e: return R1;
+                    case SDLK_z: return L2;
+                    case SDLK_c: return R2;
                     case SDLK_F1: return Opciones;
                 }
             return Nada;
@@ -1373,6 +1442,7 @@ namespace Lanzador
             std::vector<SDL_GameController*> mandos;
             Boton sostenido = Nada, palanca = Nada;
             Uint32 repetir = 0;
+            bool gatillo[2] = {};
             for (bool seguir = true; seguir && !jugar;)
             {
                 const Uint32 antes = SDL_GetTicks();
@@ -1401,6 +1471,14 @@ namespace Lanzador
                         }
                         else if (std::abs(e.caxis.value) < 12000 && delEje)
                             palanca = sostenido = Nada;
+                    }
+                    else if (e.type == SDL_CONTROLLERAXISMOTION
+                        && (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT))
+                    {
+                        bool& g = gatillo[e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT];
+                        if (!g && e.caxis.value > 20000)
+                            jugar = p.tocar(e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? R2 : L2);
+                        g = e.caxis.value > (g ? 8000 : 20000);
                     }
                     else if (const Boton b = traducir(e); b != Nada)
                     {

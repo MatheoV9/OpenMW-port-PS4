@@ -35,6 +35,8 @@ namespace Lanzador
             static const std::vector<Opcion> o{
                 { "Resolución 3D", "Tamaño al que se dibuja el mundo. Los menús quedan siempre en 1080p. Es lo que más cambia los fps.",
                     { { "", "escala" } }, { { "540p", "0.5" }, { "720p", "0.6667" }, { "900p", "0.8334" }, { "1080p", "1" } }, 1, true },
+                { "Resolución automática", "Baja la resolución 3D cuando los fps caen y la vuelve a subir cuando sobra. Nunca pasa la que elegiste.",
+                    { { "", "autores" } }, SINO, 0, true },
                 { "Mostrar fps", "Un contador arriba a la derecha.", { { "", "fps" } }, SINO, 0, true },
                 { "Límite de fps", "Con 30 el movimiento es más parejo si la consola no llega a 60.", { { "Video", "framerate limit" } },
                     { { "30", "30" }, { "60", "60" }, { "Sin límite", "0" } }, 1, true },

@@ -160,8 +160,11 @@ namespace MWGui
     std::string MenuPS4::leer(const char* seccion, const char* clave) const
     {
         if (seccion[0] == '\0')
-            return std::strcmp(clave, "escala") == 0 ? std::to_string(MWRender::PostProcessor::getRenderScale())
-                                                     : leerPropio(clave);
+        {
+            // con la resolucion automatica la que se usa ahora puede ser menor que la elegida
+            const std::string v = leerPropio(clave);
+            return v.empty() && std::strcmp(clave, "escala") == 0 ? std::to_string(MWRender::PostProcessor::getRenderScale()) : v;
+        }
         if (const auto* v = hallar<bool>(seccion, clave))
             return *v ? "true" : "false";
         if (const auto* v = hallar<int>(seccion, clave))
@@ -178,11 +181,15 @@ namespace MWGui
         if (seccion[0] == '\0')
         {
             ponerPropio(clave, valor);
-            if (std::strcmp(clave, "escala") == 0)
-                if (MWRender::PostProcessor* const pp = MWBase::Environment::get().getWorld()->getPostProcessor())
-                    pp->setRenderScale(static_cast<float>(std::atof(valor.c_str())));
             if (std::strcmp(clave, "fps") == 0)
                 mMostrar = valor == "true";
+            if (std::strcmp(clave, "escala") == 0 || std::strcmp(clave, "autores") == 0)
+            {
+                mAuto = -1;
+                if (MWRender::PostProcessor* const pp = MWBase::Environment::get().getWorld()->getPostProcessor())
+                    if (const std::string e = leerPropio("escala"); !e.empty())
+                        pp->setRenderScale(static_cast<float>(std::atof(e.c_str())));
+            }
             return;
         }
         if (auto* v = hallar<bool>(seccion, clave))
@@ -547,9 +554,106 @@ namespace MWGui
         }
     }
 
+    // Mide de a dos segundos. Si no se llega a los fps pedidos baja un escalon; si bajar no ayudo (el limite es el
+    // procesador, no la grafica) vuelve atras y no insiste por un rato. Para subir espera a que sobre, cada vez mas.
+    void MenuPS4::ajustarResolucion()
+    {
+        const auto ahora = std::chrono::steady_clock::now();
+        const float ms = std::chrono::duration<float, std::milli>(ahora - mAutoUltimo).count();
+        mAutoUltimo = ahora;
+        if (mAuto < 0)
+        {
+            const std::string e = leerPropio("escala");
+            mAuto = leerPropio("autores") == "true";
+            mAutoMaxima = e.empty() ? MWRender::PostProcessor::getRenderScale() : static_cast<float>(std::atof(e.c_str()));
+            mAutoLentas = mAutoBuenas = mAutoEspera = mAutoCuadros = 0;
+            mAutoSubir = 8;
+            mAutoProbando = mAutoSubio = false;
+            mAutoSaltar = true;
+        }
+        if (mAuto == 0)
+            return;
+        const MWBase::Environment& env = MWBase::Environment::get();
+        MWRender::PostProcessor* const pp = env.getStateManager()->getState() == MWBase::StateManager::State_Running
+            ? env.getWorld()->getPostProcessor()
+            : nullptr;
+        // En menus y cargas no se mide; un tiron suelto (entrar a un lugar) tampoco cuenta.
+        if (pp == nullptr || env.getWindowManager()->isGuiMode() || abierto() || ms > 250.f)
+        {
+            mAutoCuadros = 0;
+            mAutoDesde = ahora;
+            return;
+        }
+        if (mAutoCuadros++ == 0)
+            mAutoDesde = ahora;
+        const float t = std::chrono::duration<float>(ahora - mAutoDesde).count();
+        if (t < 2.f)
+            return;
+        const float medio = t * 1000.f / mAutoCuadros;
+        mAutoCuadros = 0;
+        if (mAutoSaltar) // la primera medida despues de un cambio incluye el cambio
+        {
+            mAutoSaltar = false;
+            return;
+        }
+        static constexpr float escalones[] = { 0.5f, 0.5834f, 0.6667f, 0.75f, 0.8334f, 1.f };
+        const float limite = env.getFrameRateLimit(), pedido = 1000.f / (limite > 0.f ? std::min(limite, 60.f) : 60.f);
+        const float actual = MWRender::PostProcessor::getRenderScale();
+        const auto poner = [&](float escala) {
+            pp->setRenderScale(std::min(escala, mAutoMaxima));
+            mAutoSaltar = true;
+            mAutoLentas = mAutoBuenas = 0;
+            std::printf("[fps] resolucion automatica: %dp (%.1f ms por cuadro)\n",
+                static_cast<int>(1080 * MWRender::PostProcessor::getRenderScale() + 0.5f), medio);
+        };
+        const auto menor = [&] { float r = actual; for (const float e : escalones) if (e < actual - 0.01f) r = e; return r; };
+        const auto mayor = [&] { for (const float e : escalones) if (e > actual + 0.01f) return std::min(e, mAutoMaxima); return mAutoMaxima; };
+        if (mAutoProbando)
+        {
+            mAutoProbando = false;
+            if (medio > 0.95f * mAutoAntes)
+            {
+                poner(mayor());
+                mAutoEspera = 30;
+                return;
+            }
+        }
+        if (mAutoEspera > 0)
+        {
+            --mAutoEspera;
+            return;
+        }
+        if (medio > 1.12f * pedido)
+        {
+            mAutoBuenas = 0;
+            if (++mAutoLentas < 2 || actual <= escalones[0] + 0.01f)
+                return;
+            if (mAutoSubio) // recien se habia subido y no alcanzo: la proxima vez se espera el doble
+                mAutoSubir = std::min(mAutoSubir * 2, 128);
+            mAutoSubio = false;
+            mAutoAntes = medio;
+            mAutoProbando = true;
+            poner(menor());
+        }
+        else
+        {
+            mAutoLentas = 0;
+            if (medio > 1.04f * pedido || ++mAutoBuenas < mAutoSubir)
+                return;
+            mAutoBuenas = 0;
+            mAutoSubio = false;
+            if (actual < mAutoMaxima - 0.01f)
+            {
+                poner(mayor());
+                mAutoSubio = true;
+            }
+        }
+    }
+
     void MenuPS4::cuadro()
     {
         medidor();
+        ajustarResolucion();
 #ifdef __PS4__
         // Con muchas mallas vivas se suelta antes lo que ya no se ve.
         if (mMedCuadros % 60 == 30)

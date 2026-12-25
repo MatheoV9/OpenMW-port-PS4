@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 #define PS4_W 1920
 #define PS4_H 1080
@@ -45,6 +46,39 @@ static size_t free_direct(void)
     ((Fn)(void *)sceKernelAvailableDirectMemorySize)(0, (off_t)sceKernelGetDirectMemorySize(), 0, &at, &size);
     return size;
 }
+/* La primera vez, los modulos se pueden traer en un USB: openmw/modules. Se copian a la consola y despues ya no hace falta. */
+static void traer_modulo(const char *nombre)
+{
+    char a[256], b[256], t[256];
+    static char datos[1 << 16];
+    int i;
+    snprintf(b, sizeof b, "/data/openmw/modules/%s", nombre);
+    for (i = 0; i < 8 && access(b, F_OK) != 0; i++) {
+        FILE *in, *out;
+        size_t n;
+        int bien = 1;
+        snprintf(a, sizeof a, "/mnt/usb%d/openmw/modules/%s", i, nombre);
+        in = fopen(a, "rb");
+        if (!in) {
+            continue;
+        }
+        mkdir("/data/openmw/modules", 0777);
+        snprintf(t, sizeof t, "%s.tmp", b);
+        out = fopen(t, "wb");
+        while (out && bien && (n = fread(datos, 1, sizeof datos, in)) > 0) {
+            bien = fwrite(datos, 1, n, out) == n;
+        }
+        bien = bien && out && !ferror(in);
+        fclose(in);
+        if (out && fclose(out) != 0) {
+            bien = 0;
+        }
+        if (!bien || rename(t, b) != 0) {
+            unlink(t);
+        }
+        printf("[PS4] %s desde %s: %s\n", nombre, a, bien ? "copiado" : "no se pudo copiar");
+    }
+}
 static int PS4_LoadPiglet(void)
 {
     static const char *const dirs[] = { "/app0/assets/misc", "/data/openmw/modules", "/data/self/system/common/lib" };
@@ -52,6 +86,10 @@ static int PS4_LoadPiglet(void)
     int i;
     if (s_piglet >= 0) {
         return 0;
+    }
+    if (access("/app0/assets/misc/libScePigletv2VSH.sprx", F_OK) != 0) {
+        traer_modulo("libScePigletv2VSH.sprx");
+        traer_modulo("libSceShaccVSH.sprx");
     }
     for (i = 0; i < 3 && s_piglet < 0; i++) {
         snprintf(path, sizeof path, "%s/libScePigletv2VSH.sprx", dirs[i]);

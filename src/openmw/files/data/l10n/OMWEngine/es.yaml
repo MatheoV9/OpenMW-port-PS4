@@ -35,6 +35,7 @@ ScreenshotMade: "Se guardó {file}"
 
 # Menú de partidas
 
+ChangeSaveName: "Cambiar nombre"
 DeleteGame: "Borrar partida"
 DeleteGameConfirmation: "¿Seguro que quieres borrar esta partida?"
 EmptySaveNameError: "¡La partida necesita un nombre!"

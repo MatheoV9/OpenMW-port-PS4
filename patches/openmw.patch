@@ -11,7 +11,7 @@ index 3fc1b83..fd030fd 100644
      osgdb_freetype
      osgdb_jpeg
 diff --git a/apps/openmw/CMakeLists.txt b/apps/openmw/CMakeLists.txt
-index 17c4e96..e3ae03d 100644
+index 17c4e96..2fc265a 100644
 --- a/apps/openmw/CMakeLists.txt
 +++ b/apps/openmw/CMakeLists.txt
 @@ -43,7 +43,7 @@ add_openmw_dir (mwgui
@@ -30,7 +30,7 @@ index 17c4e96..e3ae03d 100644
 +            ps4main.cpp
 +            lanzador.cpp
 +            lanzador_datos.cpp
-+            lanzador_archivo.cpp
++            lanzador_archivo.cpp lanzador_partidas.cpp
 +            ../mwiniimporter/importer.cpp
          )
      endif()
@@ -305,6 +305,48 @@ index 107a677..6856677 100644
              mTexture->setResizeNonPowerOfTwoHint(false);
          }
  
+diff --git a/apps/openmw/mwgui/savegamedialog.cpp b/apps/openmw/mwgui/savegamedialog.cpp
+index 78e2db8..2571894 100644
+--- a/apps/openmw/mwgui/savegamedialog.cpp
++++ b/apps/openmw/mwgui/savegamedialog.cpp
+@@ -172,6 +172,12 @@ namespace MWGui
+ 
+             mSaveNameEdit->setCaptionWithReplacing(autoFilename);
+         }
++#ifdef __PS4__
++        // Ya hay un nombre puesto: el teclado de la consola se abre solo si se pide, con Cuadrado.
++        if (mSaving && !mSaveNameEdit->getCaption().empty())
++            MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mSaveList);
++        else
++#endif
+         if (mSaving)
+             MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mSaveNameEdit);
+         else
+@@ -529,6 +535,9 @@ namespace MWGui
+ 
+     ControllerButtons* SaveGameDialog::getControllerButtons()
+     {
++#ifdef __PS4__
++        mControllerButtons.mX = mSaving ? "#{OMWEngine:ChangeSaveName}" : "";
++#endif
+         mControllerButtons.mY = mSaving ? "" : "#{OMWEngine:LoadingSelectCharacter}";
+         return &mControllerButtons;
+     }
+@@ -547,6 +556,14 @@ namespace MWGui
+         {
+             onCancelButtonClicked(mCancelButton);
+         }
++#ifdef __PS4__
++        else if (arg.button == SDL_CONTROLLER_BUTTON_X && mSaving)
++        {
++            MWBase::WindowManager* winMgr = MWBase::Environment::get().getWindowManager();
++            winMgr->setKeyFocusWidget(mSaveList);
++            winMgr->setKeyFocusWidget(mSaveNameEdit);
++        }
++#endif
+         else if (arg.button == SDL_CONTROLLER_BUTTON_Y)
+         {
+             size_t index = mCharacterSelection->getIndexSelected();
 diff --git a/apps/openmw/mwgui/settingswindow.cpp b/apps/openmw/mwgui/settingswindow.cpp
 index 1d407fd..c78ef7d 100644
 --- a/apps/openmw/mwgui/settingswindow.cpp
@@ -1958,7 +2000,7 @@ index 4b1b9e0..f018a3a 100644
      l10n/OMWShaders/sv.yaml
      l10n/OMWShaders/fr.yaml
 diff --git a/files/data/l10n/OMWEngine/en.yaml b/files/data/l10n/OMWEngine/en.yaml
-index ad531fe..10a48f0 100644
+index ad531fe..0b5a03a 100644
 --- a/files/data/l10n/OMWEngine/en.yaml
 +++ b/files/data/l10n/OMWEngine/en.yaml
 @@ -121,7 +121,7 @@ ForcePerPixelLightingTooltip: |-
@@ -1970,13 +2012,14 @@ index ad531fe..10a48f0 100644
  GammaCorrection: "Gamma Correction"
  GammaCorrectionValue: "Gamma Correction ({value, number, ::.00})"
  GammaDark: "Dark"
-@@ -235,3 +235,17 @@ JournalShowAll: "Show All"
+@@ -235,3 +235,18 @@ JournalShowAll: "Show All"
  LoadingSelectCharacter: "Change Character"
  RechargeSelect: "Recharge"
  RepairTool: "Tool"
 +
 +# PlayStation controller
 +
++ChangeSaveName: "Change name"
 +PadCross: "Cross"
 +PadCircle: "Circle"
 +PadSquare: "Square"

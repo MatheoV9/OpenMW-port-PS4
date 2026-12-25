@@ -42,6 +42,7 @@ namespace MWGui
         std::size_t filas() const;
         void contador();
         void medidor();
+        void ajustarResolucion();
 
         MyGUI::Widget* mFondo = nullptr;
         MyGUI::Widget* mMarca = nullptr;
@@ -59,6 +60,12 @@ namespace MWGui
         std::chrono::steady_clock::time_point mMedAntes, mMedDesde;
         int mMedCuadros = 0, mMedLargos = 0, mTotal = 0;
         float mMedPeor = 0.f;
+        // resolucion automatica
+        int mAuto = -1; // -1: todavia no se leyo
+        float mAutoMaxima = 1.f, mAutoAntes = 0.f, mAutoPeor = 0.f;
+        int mAutoCuadros = 0, mAutoLentas = 0, mAutoBuenas = 0, mAutoEspera = 0, mAutoSubir = 8;
+        bool mAutoSaltar = false, mAutoProbando = false, mAutoSubio = false;
+        std::chrono::steady_clock::time_point mAutoDesde, mAutoUltimo;
     };
 }
 #endif
