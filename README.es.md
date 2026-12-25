@@ -13,6 +13,14 @@ Port de [OpenMW 0.51](https://openmw.org) para PS4 con GoldHEN. Permite jugar a 
 
 ![Pestaña Gráficos del lanzador, con la lista de opciones y una explicación corta de la elegida](docs/launcher-es.jpg)
 
+## Qué es
+
+[OpenMW](https://openmw.org) es un motor libre y gratuito que ejecuta *The Elder Scrolls III: Morrowind*, el juego de rol que Bethesda sacó en 2002. Reemplaza al programa original y usa los archivos de tu copia del juego.
+
+Este proyecto lleva OpenMW a la PS4. No es un emulador ni una transmisión desde la PC: el juego corre en la propia consola. Además agrega lo que hacía falta en una consola, como un lanzador, menús cómodos para el mando y una forma de instalar mods sin programas de PC.
+
+En este repo está el código fuente del port, para quien quiera leerlo, aprender o mejorarlo.
+
 ## Qué tiene
 
 - Un lanzador hecho para el mando, con gráficos, opciones del juego y mods. Está en inglés y en español.
@@ -25,14 +33,12 @@ Port de [OpenMW 0.51](https://openmw.org) para PS4 con GoldHEN. Permite jugar a 
 
 - Una PS4 con GoldHEN.
 - Tu propia copia de Morrowind para PC.
-- `libScePigletv2VSH.sprx` y `libSceShaccVSH.sprx`, descifrados, de tu propia consola. El programa los necesita para dibujar.
 
 ## Instalar
 
 1. Instalá el pkg con GoldHEN. Las versiones publicadas están en [Releases](../../releases).
-2. Copiá los dos archivos `.sprx` a `/data/openmw/modules`.
-3. Copiá la carpeta entera de Morrowind de PC a `/data/openmw/Morrowind`. Tiene que incluir `Morrowind.ini` y `Data Files`.
-4. Abrí OpenMW, elegí tu idioma y después **Jugar**.
+2. Copiá la carpeta entera de Morrowind de PC a `/data/openmw/Morrowind`. Tiene que incluir `Morrowind.ini` y `Data Files`.
+3. Abrí OpenMW, elegí tu idioma y después **Jugar**.
 
 Para cambiar el idioma más adelante, usá el botón **Idioma / Language** de la primera pestaña del lanzador. Los diálogos, las misiones y los objetos salen siempre en el idioma de tu copia de Morrowind.
 
@@ -64,20 +70,6 @@ Adjuntalos cuando avises de un problema.
 | `tools/` | Generadores de la letra del lanzador y de los mundos de prueba |
 
 Los comentarios del código están en español.
-
-## Compilar
-
-Este comando baja cada proyecto en su commit exacto, le aplica su parche y agrega los archivos nuevos:
-
-```
-build/fetch.sh fuentes
-```
-
-También hace falta el SDK [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) en el commit `0a1aaf9dd4a92695538bdeb09fb056d06dd11725`, con `openorbis.patch` aplicado, y LLVM 18.
-
-**Todavía no se compila en un solo paso.** Los scripts usan rutas fijas (`/home/claude/mw`) y nadie corrió el proceso completo desde cero en otra máquina. Sirven como referencia exacta de cómo se compiló cada parte.
-
-`pkg/hacer.sh` arma el pkg. Con `MODULOS=/carpeta` también mete adentro los `.sprx` de tu propia consola, para uso personal.
 
 ## Licencia
 

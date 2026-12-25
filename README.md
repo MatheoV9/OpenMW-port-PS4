@@ -13,6 +13,14 @@ A port of [OpenMW 0.51](https://openmw.org) for the PS4 with GoldHEN. It lets yo
 
 ![The launcher's Graphics tab, with a list of options and a short description of the selected one](docs/launcher-en.jpg)
 
+## What is this?
+
+[OpenMW](https://openmw.org) is a free, open source engine that runs *The Elder Scrolls III: Morrowind*, the RPG Bethesda released in 2002. It replaces the original program and uses the files from your copy of the game.
+
+This project brings OpenMW to the PS4. It isn't an emulator or a stream from a PC: the game runs on the console itself. It also adds what the console version needed, such as a launcher, controller-friendly menus and a way to install mods without a PC program.
+
+This repo holds the port's source code, for anyone who wants to read it, learn from it or improve it.
+
 ## Features
 
 - A launcher made for the controller, with graphics settings, game options and mods. It's in English and Spanish.
@@ -25,14 +33,12 @@ A port of [OpenMW 0.51](https://openmw.org) for the PS4 with GoldHEN. It lets yo
 
 - A PS4 with GoldHEN.
 - Your own copy of Morrowind for PC.
-- `libScePigletv2VSH.sprx` and `libSceShaccVSH.sprx`, decrypted, from your own console. The program needs them to draw.
 
 ## Install
 
 1. Install the pkg with GoldHEN. Published versions are in [Releases](../../releases).
-2. Copy the two `.sprx` files to `/data/openmw/modules`.
-3. Copy the whole Morrowind folder from your PC to `/data/openmw/Morrowind`. It has to include `Morrowind.ini` and `Data Files`.
-4. Open OpenMW, choose your language and select **Play**.
+2. Copy the whole Morrowind folder from your PC to `/data/openmw/Morrowind`. It has to include `Morrowind.ini` and `Data Files`.
+3. Open OpenMW, choose your language and select **Play**.
 
 To change the language later, use the **Idioma / Language** button on the launcher's first tab. Dialogue, quests and items always use the language of your copy of Morrowind.
 
@@ -64,20 +70,6 @@ The logs are in Spanish. Attach them when you report a problem.
 | `tools/` | Generators for the launcher's font and the test worlds |
 
 The comments in the code are in Spanish.
-
-## Building
-
-This command downloads every project at its exact commit, applies its patch and adds the new files:
-
-```
-build/fetch.sh sources
-```
-
-You also need the [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) SDK at commit `0a1aaf9dd4a92695538bdeb09fb056d06dd11725`, with `openorbis.patch` applied, and LLVM 18.
-
-**This isn't a one-step build yet.** The scripts use fixed paths (`/home/claude/mw`), and nobody has run the whole process from scratch on another machine. Use them as an exact reference for how each part was built.
-
-`pkg/hacer.sh` builds the pkg. With `MODULOS=/folder` it also puts your own console's `.sprx` files inside, for personal use.
 
 ## License
 
