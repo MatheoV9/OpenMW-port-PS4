@@ -36,9 +36,61 @@ This repo holds the port's source code, for anyone who wants to read it, learn f
 
 ## Install
 
-1. Install the pkg with GoldHEN. Published versions are in [Releases](../../releases).
-2. Copy the whole Morrowind folder from your PC to `/data/openmw/Morrowind`. It has to include `Morrowind.ini` and `Data Files`.
-3. Open OpenMW, choose your language and select **Play**.
+You need the PC version of Morrowind. The Xbox version doesn't work.
+
+### 1. Install the program
+
+1. Download the pkg from [Releases](../../releases) and read that version's notes.
+2. Copy it to the root of a USB drive formatted as exFAT or FAT32.
+3. On the PS4, with GoldHEN running, open **Settings > Debug Settings > Game > Package Installer** and install it.
+
+### 2. Find your Morrowind folder on the PC
+
+- **Steam:** install the game, right-click it in your library and choose **Manage > Browse local files**.
+- **GOG:** install the game. In GOG Galaxy, choose **Manage installation > Show folder**. With the offline installer, open the folder you picked when installing.
+- **Discs:** install the game and its expansions on the PC, then open the folder where they were installed.
+
+You have the right folder if it contains both of these:
+
+```
+Morrowind.ini
+Data Files/
+    Morrowind.esm
+    Morrowind.bsa
+    ...
+```
+
+Tribunal and Bloodmoon turn on by themselves if they're in `Data Files`.
+
+### 3. Copy the game to the PS4
+
+Copy the **whole folder**, not only `Data Files`. Choose one way:
+
+**FTP, to the console's disk (recommended)**
+
+1. Turn on the FTP server in GoldHEN's settings. The PC and the PS4 have to be on the same network.
+2. Connect with a program such as FileZilla, using the PS4's IP address and port `2121`.
+3. Copy the game to `/data/openmw/Morrowind`. Create the folders if they don't exist.
+
+**USB drive**
+
+1. Copy the game to the root of the drive, in a folder named `Morrowind`.
+2. Plug it into the PS4 and leave it connected while you play.
+
+With FTP it should end up like this:
+
+```
+/data/openmw/Morrowind/Morrowind.ini
+/data/openmw/Morrowind/Data Files/Morrowind.esm
+```
+
+### 4. Play
+
+1. Open OpenMW and choose your language.
+2. The first tab should say **Morrowind is ready**. If it says **Morrowind is missing**, check the folder and select **Search again**.
+3. Select **Play**.
+
+If accented letters look wrong, change **Alphabet of your copy** in the **Game** tab.
 
 To change the language later, use the **Idioma / Language** button on the launcher's first tab. Dialogue, quests and items always use the language of your copy of Morrowind.
 
