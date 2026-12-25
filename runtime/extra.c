@@ -24,6 +24,13 @@ int getentropy(void *buf, size_t n) {
 #include <stdio.h>
 #include <sys/mman.h>
 void PS4_ActivarCandados(void);
+int __real_pthread_join(pthread_t, void **); int __real_pthread_detach(pthread_t);
+// Al terminar un hilo se devuelve su pila; antes quedaba ocupada para siempre.
+static struct { pthread_t t; void *p; size_t n; } P[128]; static volatile int cp;
+static void anota(pthread_t t, void *p, size_t n) { while (__atomic_exchange_n(&cp, 1, __ATOMIC_ACQUIRE)) __builtin_ia32_pause(); for (int i = 0; i < 128; i++) if (!P[i].p) { P[i].t = t; P[i].n = n; P[i].p = p; break; } __atomic_store_n(&cp, 0, __ATOMIC_RELEASE); }
+static void *saca(pthread_t t, size_t *n) { void *p = 0; while (__atomic_exchange_n(&cp, 1, __ATOMIC_ACQUIRE)) __builtin_ia32_pause(); for (int i = 0; i < 128; i++) if (P[i].p && P[i].t == t) { p = P[i].p; *n = P[i].n; P[i].p = 0; break; } __atomic_store_n(&cp, 0, __ATOMIC_RELEASE); return p; }
+int __wrap_pthread_join(pthread_t t, void **v) { const int r = __real_pthread_join(t, v); if (r == 0) { size_t n; void *p = saca(t, &n); if (p) munmap(p, n); } return r; }
+int __wrap_pthread_detach(pthread_t t) { size_t n; saca(t, &n); return __real_pthread_detach(t); }
 int __real_pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
 int pthread_attr_getstacksize(const pthread_attr_t *, size_t *);
 int pthread_attr_setstack(pthread_attr_t *, void *, size_t);
@@ -36,7 +43,7 @@ int __wrap_pthread_create(pthread_t *t, const pthread_attr_t *given, void *(*fn)
     size = (size + 0x3FFF) & ~(size_t)0x3FFF;
     void *stack = mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     int r = -1;
-    if (stack != MAP_FAILED && pthread_attr_setstack(a, stack, size) == 0) r = __real_pthread_create(t, a, fn, arg);
+    if (stack != MAP_FAILED && pthread_attr_setstack(a, stack, size) == 0) { r = __real_pthread_create(t, a, fn, arg); if (r == 0) anota(*t, stack, size); }
     if (r != 0) {
         printf("[PS4] hilo con pila propia de %zu KiB: error %d, pruebo la normal\n", size >> 10, r);
         if (stack != MAP_FAILED) munmap(stack, size);

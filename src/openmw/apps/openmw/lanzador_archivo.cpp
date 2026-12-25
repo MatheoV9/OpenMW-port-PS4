@@ -21,15 +21,71 @@ namespace Lanzador
     namespace fs = std::filesystem;
     using Idioma::T;
 
+    // "Mod.part01.rar" -> 1. Cero si no es un .rar partido.
+    static int numeroDeParte(const fs::path& p)
+    {
+        std::string s = p.stem().string();
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const auto i = s.rfind(".part");
+        if (i == std::string::npos || i + 5 >= s.size() || s.size() - i - 5 > 4
+            || s.find_first_not_of("0123456789", i + 5) != std::string::npos)
+            return 0;
+        return std::atoi(s.c_str() + i + 5);
+    }
+
+    // Todos los pedazos del archivo, en orden. Los que no estan partidos son uno solo.
+    static std::vector<std::string> partes(const fs::path& p)
+    {
+        std::vector<std::string> r{ p.string() };
+        if (numeroDeParte(p) != 1)
+            return r;
+        std::vector<std::pair<int, std::string>> otras;
+        const auto base = [](const fs::path& x) {
+            std::string s = x.stem().string();
+            s.resize(s.size() - (s.size() - s.rfind('.')));
+            return s;
+        };
+        std::error_code ec;
+        for (fs::directory_iterator it(p.parent_path(), ec), fin; !ec && it != fin; it.increment(ec))
+            if (const int n = numeroDeParte(it->path()); n > 1 && base(it->path()) == base(p))
+                otras.emplace_back(n, it->path().string());
+        std::sort(otras.begin(), otras.end());
+        for (const auto& o : otras)
+            r.push_back(o.second);
+        return r;
+    }
+
+    // Falta un pedazo del medio, o el ultimo que hay avisa en su final que despues viene otro.
+    static bool faltanPartes(const std::vector<std::string>& pedazos)
+    {
+        for (std::size_t i = 0; i < pedazos.size(); ++i)
+            if (numeroDeParte(pedazos[i]) != static_cast<int>(i) + 1)
+                return numeroDeParte(pedazos[0]) != 0;
+        std::ifstream in(pedazos.back(), std::ios::binary | std::ios::ate);
+        const std::streamoff largo = in.tellg();
+        unsigned char f[32] = {};
+        if (largo < 64 || !in.seekg(largo - 32) || !in.read(reinterpret_cast<char*>(f), sizeof(f)))
+            return false;
+        if (f[28] == 3 && f[29] == 5 && f[30] == 4) // RAR 5
+            return (f[31] & 1) != 0;
+        for (int n = 7; n <= 32; ++n) // RAR 4: tipo 0x7B, dos bytes de opciones y dos de largo
+            if (const unsigned char* b = f + 32 - n; b[2] == 0x7B && b[5] == n && b[6] == 0)
+                return (b[3] & 1) != 0;
+        return false;
+    }
+
     bool esArchivo(const fs::path& p)
     {
+        if (numeroDeParte(p) > 1) // va junto con la primera parte
+            return false;
         std::string e = p.extension().string();
         std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return e == ".7z" || e == ".zip" || e == ".rar" || e == ".omwzip";
     }
 
-    std::string nombreLimpio(const std::string& s)
+    std::string nombreLimpio(const std::string& completo)
     {
+        const std::string s = numeroDeParte(completo + ".rar") > 0 ? completo.substr(0, completo.rfind('.')) : completo;
         // Nexus agrega "-numero-version-fecha": la fecha tiene 9 o 10 cifras y es siempre lo ultimo.
         const auto ultimo = s.rfind('-');
         if (ultimo == std::string::npos || s.size() - ultimo - 1 < 9 || s.size() - ultimo - 1 > 10
@@ -222,7 +278,23 @@ namespace Lanzador
             return;
         }
 
-        const double total = std::max<double>(1.0, static_cast<double>(fs::file_size(mArchivo, ec)));
+        const std::vector<std::string> pedazos = partes(mArchivo);
+        std::vector<const char*> nombres;
+        double total = 1.0;
+        for (const std::string& p : pedazos)
+        {
+            nombres.push_back(p.c_str());
+            if (const auto n = fs::file_size(p, ec); !ec)
+                total += static_cast<double>(n);
+        }
+        nombres.push_back(nullptr);
+        if (faltanPartes(pedazos))
+        {
+            fs::remove_all(parcial, ec);
+            mError = T("Faltan partes del archivo. Copialas todas a la misma carpeta.");
+            std::printf("[lanzador] %s: hay %zu partes y faltan mas\n", mArchivo.filename().string().c_str(), pedazos.size());
+            return;
+        }
         archive* a = archive_read_new();
         archive_read_support_format_zip(a);
         archive_read_support_format_7zip(a);
@@ -246,7 +318,7 @@ namespace Lanzador
         };
         std::vector<char> memoria(1 << 20);
         bool escribir = true;
-        if (archive_read_open_filename(a, mArchivo.string().c_str(), 1 << 18) != ARCHIVE_OK)
+        if (archive_read_open_filenames(a, nombres.data(), 1 << 18) != ARCHIVE_OK)
             mError = mensaje();
         while (mError.empty())
         {
@@ -282,6 +354,7 @@ namespace Lanzador
                 escribir = f != nullptr;
                 if (f)
                     std::setvbuf(f, nullptr, _IONBF, 0);
+                la_int64_t leidos = 0;
                 while (escribir)
                 {
                     const auto n = archive_read_data(a, memoria.data(), memoria.size());
@@ -294,9 +367,12 @@ namespace Lanzador
                         break;
                     escribir = std::fwrite(memoria.data(), 1, static_cast<std::size_t>(n), f) == static_cast<std::size_t>(n);
                     mAvance = std::max<float>(mAvance, static_cast<float>(static_cast<double>(archive_filter_bytes(a, -1)) / total));
+                    leidos += n;
                     if (mCancelar)
                         break;
                 }
+                if (escribir && !mCancelar && mError.empty() && archive_entry_size_is_set(e) && leidos < archive_entry_size(e))
+                    mError = T("El archivo está incompleto o dañado. Volvé a copiarlo.");
                 if (f && std::fclose(f) != 0)
                     escribir = false;
                 ++mArchivos;

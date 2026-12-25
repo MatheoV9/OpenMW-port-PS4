@@ -56,6 +56,19 @@ namespace Resource
         return r;
     }
 
+    bool ddsImposible(std::istream& in)
+    {
+        unsigned char h[32];
+        const bool leida = static_cast<bool>(in.read(reinterpret_cast<char*>(h), sizeof(h)));
+        in.clear();
+        in.seekg(0);
+        if (!leida || std::memcmp(h, "DDS ", 4) != 0)
+            return false; // que lo diga el lector normal
+        std::uint32_t v[5]; // alto, ancho, bytes, fondo, niveles
+        std::memcpy(v, h + 12, sizeof(v));
+        return v[0] == 0 || v[1] == 0 || v[0] > 16384 || v[1] > 16384 || v[3] > 2048 || v[4] > 64;
+    }
+
     osg::ref_ptr<osg::Image> leerDdsModerno(std::istream& in)
     {
         const auto volver = [&]() -> osg::ref_ptr<osg::Image> {
@@ -85,7 +98,7 @@ namespace Resource
             tipo = f >= 97 && f <= 99 ? 7 : f == 82 || f == 83 ? 5 : f == 79 || f == 80 ? 4 : 0;
         }
         int alto = static_cast<int>(u32(12)), ancho = static_cast<int>(u32(16));
-        int niveles = std::max(1, static_cast<int>(u32(28)));
+        int niveles = static_cast<int>(std::clamp<std::uint32_t>(u32(28), 1, 15)); // archivos rotos traen cualquier cosa
         if (tipo == 0 || alto < 1 || ancho < 1 || alto > 16384 || ancho > 16384 || (u32(112) & 0x200))
             return volver();
 

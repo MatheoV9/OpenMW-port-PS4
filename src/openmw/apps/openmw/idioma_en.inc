@@ -216,6 +216,8 @@
 { "El archivo tiene contraseña.", "The file is password protected." },
 { "No es un archivo .7z, .zip o .rar, o está dañado.", "It isn't a .7z, .zip or .rar file, or it's damaged." },
 { "El archivo está incompleto o dañado. Volvé a copiarlo.", "The file is incomplete or damaged. Copy it again." },
+{ "Faltan partes del archivo. Copialas todas a la misma carpeta.",
+    "Some parts of the file are missing. Copy all of them to the same folder." },
 { "No se pudo abrir: {}", "Couldn't open it: {}" },
 { "No queda lugar en el disco.", "There is no space left on the disk." },
 { "No se pudo escribir {}.", "Couldn't write {}." },

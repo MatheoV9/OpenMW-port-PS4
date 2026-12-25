@@ -11,7 +11,7 @@ index 3fc1b83..fd030fd 100644
      osgdb_freetype
      osgdb_jpeg
 diff --git a/apps/openmw/CMakeLists.txt b/apps/openmw/CMakeLists.txt
-index 17c4e96..f82ddd5 100644
+index 17c4e96..e3ae03d 100644
 --- a/apps/openmw/CMakeLists.txt
 +++ b/apps/openmw/CMakeLists.txt
 @@ -43,7 +43,7 @@ add_openmw_dir (mwgui
@@ -42,7 +42,7 @@ index 17c4e96..f82ddd5 100644
 +
 +if (PS4)
 +    target_link_libraries(openmw /home/claude/mw/p18/lib/libarchive.a /home/claude/mw/p18/lib/liblzma.a /home/claude/mw/p18/lib/libz.a)
-+    target_link_options(openmw PRIVATE /home/claude/mw/rt/heap.o /home/claude/mw/rt/compat.o /home/claude/mw/rt/extra.o /home/claude/mw/rt/weak.o /home/claude/mw/rt/sem.o /home/claude/mw/rt/lock.o /home/claude/mw/rt/attr.o /home/claude/mw/rt/rapido.o --wrap=malloc --wrap=free --wrap=calloc --wrap=realloc /home/claude/mw/rt/sinuso.o --wrap=pthread_once /home/claude/mw/rt/libcfix.o /home/claude/mw/rt/removeall.o /home/claude/mw/rt/cierre.o --wrap=cpuset_getaffinity --wrap=fcntl --wrap=_ZNSt3__14__fs10filesystem12__remove_allERKNS1_4pathEPNS_10error_codeE --wrap=pthread_create --wrap=pthread_mutexattr_init --wrap=pthread_mutexattr_settype --wrap=pthread_mutexattr_destroy --wrap=pthread_mutex_init)
++    target_link_options(openmw PRIVATE /home/claude/mw/rt/heap.o /home/claude/mw/rt/compat.o /home/claude/mw/rt/extra.o /home/claude/mw/rt/weak.o /home/claude/mw/rt/sem.o /home/claude/mw/rt/lock.o /home/claude/mw/rt/attr.o /home/claude/mw/rt/rapido.o --wrap=malloc --wrap=free --wrap=calloc --wrap=realloc --wrap=pthread_join --wrap=pthread_detach /home/claude/mw/rt/sinuso.o --wrap=pthread_once /home/claude/mw/rt/libcfix.o /home/claude/mw/rt/removeall.o /home/claude/mw/rt/cierre.o --wrap=cpuset_getaffinity --wrap=fcntl --wrap=_ZNSt3__14__fs10filesystem12__remove_allERKNS1_4pathEPNS_10error_codeE --wrap=pthread_create --wrap=pthread_mutexattr_init --wrap=pthread_mutexattr_settype --wrap=pthread_mutexattr_destroy --wrap=pthread_mutex_init)
 +endif()
 diff --git a/apps/openmw/engine.cpp b/apps/openmw/engine.cpp
 index 55b8a8f..2694c57 100644
@@ -1222,6 +1222,58 @@ index f3c767c..1761916 100644
              mClipCullNode = new ClipCullNode;
          }
  
+diff --git a/apps/openmw/mwstate/statemanagerimp.cpp b/apps/openmw/mwstate/statemanagerimp.cpp
+index a39f739..8bda17f 100644
+--- a/apps/openmw/mwstate/statemanagerimp.cpp
++++ b/apps/openmw/mwstate/statemanagerimp.cpp
+@@ -2,6 +2,11 @@
+ 
+ #include <filesystem>
+ 
++#ifdef __PS4__
++#include <fcntl.h>
++#include <unistd.h>
++#endif
++
+ #include <SDL_clipboard.h>
+ 
+ #include <components/debug/debuglog.hpp>
+@@ -333,13 +338,34 @@ void MWState::StateManager::saveGame(std::string_view description, const Slot* s
+                 "Write operation failed (memory stream): " + std::generic_category().message(errno));
+ 
+         // All good, write to file
+-        std::ofstream filestream(slot->mPath, std::ios::binary);
++#ifdef __PS4__
++        // Se escribe aparte y se cambia al final: si falta lugar o se corta la luz, la partida anterior queda intacta.
++        const std::filesystem::path destino = "/data/openmw/tmp/partida.tmp";
++#else
++        const std::filesystem::path destino = slot->mPath;
++#endif
++        std::ofstream filestream(destino, std::ios::binary);
+         filestream << stream.rdbuf();
++        filestream.flush();
+ 
+         if (filestream.fail())
+             throw std::runtime_error("Write operation failed (file stream): " + std::generic_category().message(errno));
++#ifdef __PS4__
++        filestream.close();
++        if (const int f = ::open(destino.c_str(), O_RDONLY); f >= 0)
++        {
++            ::fsync(f);
++            ::close(f);
++        }
++        std::filesystem::rename(destino, slot->mPath);
++#endif
+ 
+         Settings::saves().mCharacter.set(Files::pathToUnicodeString(slot->mPath.parent_path().filename()));
++#ifdef __PS4__
++        // En la consola casi siempre se cierra con el boton PS, sin pasar por la salida normal del juego.
++        Settings::Manager::saveUser("/data/openmw/config/settings.cfg");
++        MWBase::Environment::get().getLuaManager()->savePermanentStorage("/data/openmw/config");
++#endif
+         mLastSavegame = slot->mPath;
+ 
+         const auto finish = std::chrono::steady_clock::now();
 diff --git a/components/CMakeLists.txt b/components/CMakeLists.txt
 index a2131b8..1214843 100644
 --- a/components/CMakeLists.txt
@@ -1269,10 +1321,47 @@ index 60f749e..903eb1f 100644
  void crashCatcherInstall(int argc, char** argv, const std::filesystem::path& crashLogPath);
  #else
 diff --git a/components/debug/debugging.cpp b/components/debug/debugging.cpp
-index ff0404f..765efd1 100644
+index ff0404f..04531a7 100644
 --- a/components/debug/debugging.cpp
 +++ b/components/debug/debugging.cpp
-@@ -488,6 +488,14 @@ namespace Debug
+@@ -5,6 +5,7 @@
+ #include <fstream>
+ #include <iostream>
+ #include <memory>
++#include <unordered_map>
+ 
+ #ifdef _MSC_VER
+ // TODO: why is this necessary? this has /external:I
+@@ -125,6 +126,28 @@ namespace Debug
+                     msg = msg.substr(1);
+                 }
+ 
++#ifdef __PS4__
++                // Un mod con un error en cada cuadro llenaba el disco y trababa el juego escribiendo siempre lo mismo.
++                {
++                    static std::unordered_map<std::size_t, unsigned> repetidos;
++                    static std::size_t total = 0;
++                    constexpr unsigned topeVeces = 40;
++                    constexpr std::size_t topeTotal = 24u << 20;
++                    if (repetidos.size() > 8192)
++                        repetidos.clear();
++                    const unsigned veces = ++repetidos[std::hash<std::string_view>{}(msg)];
++                    if (veces > topeVeces || total > topeTotal)
++                        return size;
++                    total += msg.size();
++                    static constexpr std::string_view aviso = "(lo que sigue se repite: no se anota mas)\n";
++                    static constexpr std::string_view lleno = "(registro lleno: no se anota mas)\n";
++                    if (veces == topeVeces)
++                        writeImpl(aviso.data(), aviso.size(), level);
++                    if (total > topeTotal)
++                        writeImpl(lleno.data(), lleno.size(), level);
++                }
++#endif
++
+                 char prefix[32];
+                 std::size_t prefixSize;
+                 {
+@@ -488,6 +511,14 @@ namespace Debug
                  SDL_ShowSimpleMessageBox(0, (std::string(appName) + ": Fatal error").c_str(), e.what(), nullptr);
  
              Log(Debug::Error) << "Fatal error: " << e.what();
@@ -1555,8 +1644,105 @@ index 881be37..3bfb779 100644
          using Warnings = std::vector<std::string>;
          WidgetExtension();
  
+diff --git a/components/nif/data.cpp b/components/nif/data.cpp
+index babe237..ed1e6c6 100644
+--- a/components/nif/data.cpp
++++ b/components/nif/data.cpp
+@@ -173,6 +173,20 @@ namespace Nif
+         nif->read(mNumTriangles);
+     }
+ 
++    // Damaged files can point past the last vertex, which would crash both the renderer and the physics.
++    static void dropInvalidTriangles(std::vector<unsigned short>& triangles, std::size_t numVertices)
++    {
++        std::size_t out = 0;
++        for (std::size_t i = 0; i + 2 < triangles.size(); i += 3)
++        {
++            if (triangles[i] >= numVertices || triangles[i + 1] >= numVertices || triangles[i + 2] >= numVertices)
++                continue;
++            for (std::size_t j = 0; j < 3; ++j)
++                triangles[out++] = triangles[i + j];
++        }
++        triangles.resize(out);
++    }
++
+     void NiTriShapeData::read(NIFStream* nif)
+     {
+         NiTriBasedGeomData::read(nif);
+@@ -182,6 +196,7 @@ namespace Nif
+         if (nif->getVersion() > NIFFile::NIFVersion::VER_OB_OLD && !nif->get<bool>())
+             numIndices = 0;
+         nif->readVector(mTriangles, numIndices);
++        dropInvalidTriangles(mTriangles, mVertices.size());
+         nif->readVectorOfRecords<uint16_t>(readNiTriShapeDataMatchGroup, mMatchGroups);
+     }
+ 
+@@ -198,6 +213,8 @@ namespace Nif
+             mStrips.reserve(numStrips);
+             for (size_t i = 0; i < numStrips; ++i)
+                 nif->readVector(mStrips.emplace_back(), lengths[i]);
++            for (std::vector<unsigned short>& strip : mStrips)
++                std::erase_if(strip, [&](unsigned short index) { return index >= mVertices.size(); });
+         }
+     }
+ 
+diff --git a/components/nif/nifstream.hpp b/components/nif/nifstream.hpp
+index f4b3e09..f0c95bd 100644
+--- a/components/nif/nifstream.hpp
++++ b/components/nif/nifstream.hpp
+@@ -175,6 +175,7 @@ namespace Nif
+         void readVectorOfRecords(Count count, Read&& read, std::vector<T>& values)
+         {
+             values.clear();
++            checkStreamSize(count); // every record takes at least one byte
+             values.reserve(count);
+             for (Count i = 0; i < count; ++i)
+             {
+diff --git a/components/nifosg/nifloader.cpp b/components/nifosg/nifloader.cpp
+index c3cb613..31e655b 100644
+--- a/components/nifosg/nifloader.cpp
++++ b/components/nifosg/nifloader.cpp
+@@ -1465,6 +1465,12 @@ namespace NifOsg
+                     });
+         }
+ 
++        // Damaged files can point past the last vertex.
++        static bool validIndices(const std::vector<unsigned short>& indices, std::size_t numVertices)
++        {
++            return std::all_of(indices.begin(), indices.end(), [&](unsigned short i) { return i < numVertices; });
++        }
++
+         void handleNiGeometryData(const Nif::NiAVObject* nifNode, const Nif::Parent* parent, osg::Geometry* geometry,
+             osg::Node* parentNode, SceneUtil::CompositeStateSetUpdater* composite,
+             const std::vector<unsigned int>& boundTextures, int animflags)
+@@ -1490,14 +1496,14 @@ namespace NifOsg
+                     for (const Nif::NiSkinPartition::Partition& partition : partitions->mPartitions)
+                     {
+                         const std::vector<unsigned short>& trueTriangles = partition.mTrueTriangles;
+-                        if (!trueTriangles.empty())
++                        if (!trueTriangles.empty() && validIndices(trueTriangles, vertices.size()))
+                         {
+                             geometry->addPrimitiveSet(new osg::DrawElementsUShort(osg::PrimitiveSet::TRIANGLES,
+                                 static_cast<unsigned>(trueTriangles.size()), trueTriangles.data()));
+                         }
+                         for (const auto& strip : partition.mTrueStrips)
+                         {
+-                            if (strip.size() < 3)
++                            if (strip.size() < 3 || !validIndices(strip, vertices.size()))
+                                 continue;
+                             geometry->addPrimitiveSet(new osg::DrawElementsUShort(
+                                 osg::PrimitiveSet::TRIANGLE_STRIP, static_cast<unsigned>(strip.size()), strip.data()));
+@@ -1677,7 +1683,7 @@ namespace NifOsg
+ 
+             auto bsTriShape = static_cast<const Nif::BSTriShape*>(nifNode);
+             const std::vector<unsigned short>& triangles = bsTriShape->mTriangles;
+-            if (triangles.empty())
++            if (triangles.empty() || !validIndices(triangles, bsTriShape->mVertData.size()))
+                 return;
+ 
+             osg::ref_ptr<osg::Geometry> geometry(new osg::Geometry);
 diff --git a/components/resource/imagemanager.cpp b/components/resource/imagemanager.cpp
-index 082b3a2..b793be7 100644
+index 082b3a2..aeffea8 100644
 --- a/components/resource/imagemanager.cpp
 +++ b/components/resource/imagemanager.cpp
 @@ -1,4 +1,5 @@
@@ -1565,11 +1751,17 @@ index 082b3a2..b793be7 100644
  
  #include <cassert>
  #include <osgDB/Registry>
-@@ -133,6 +134,15 @@ namespace Resource
+@@ -133,6 +134,21 @@ namespace Resource
                  stream->seekg(0);
              }
  
 +#ifdef __PS4__
++            if (ext == "dds" && ddsImposible(*stream))
++            {
++                Log(Debug::Error) << "Error loading " << path << ": damaged DDS header";
++                mCache->addEntryToObjectCache(path.value(), mWarningImage);
++                return mWarningImage;
++            }
 +            if (ext == "dds")
 +                if (osg::ref_ptr<osg::Image> moderna = leerDdsModerno(*stream))
 +                {
@@ -1581,7 +1773,7 @@ index 082b3a2..b793be7 100644
              osgDB::ReaderWriter::ReadResult result = reader->readImage(*stream, mOptions);
              if (!result.success())
              {
-@@ -145,6 +155,9 @@ namespace Resource
+@@ -145,6 +161,9 @@ namespace Resource
              osg::ref_ptr<osg::Image> image = result.getImage();
  
              image->setFileName(std::string(path.value()));

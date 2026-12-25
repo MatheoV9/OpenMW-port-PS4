@@ -139,7 +139,7 @@ void PS4_AtenderTeclado(_THIS)
     for (i = 0; i < 64; i++) {
         tecla(SDL_SCANCODE_BACKSPACE);
     }
-    for (i = 0; s_texto[i] && i < (int)SDL_arraysize(s_texto); i++) {
+    for (i = 0; i < (int)SDL_arraysize(s_texto) && s_texto[i]; i++) {
         const unsigned c = s_texto[i];
         char u[4] = { 0 };
         if (c < 0x20 || (c >= 0xD800 && c < 0xE000)) {

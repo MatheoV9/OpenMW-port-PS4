@@ -118,7 +118,7 @@ static void materializar(Tex *t) {
 }
 static void descargar(void) { while (s_pend) materializar(s_pend); }
 
-static void f_GenTextures(int n, U *r) { int i; for (i = 0; i < n; i++) { U v = s_libre; Tex *t = calloc(1, sizeof *t); PS4_Vivos[1]++; if (!s_nt) { s_nt = 1024; s_t = calloc(s_nt, sizeof *s_t); s_libre = v = 1; } while (v < s_nt && s_t[v]) v++; if (v == s_nt) { s_t = realloc(s_t, 2 * s_nt * sizeof *s_t); memset(s_t + s_nt, 0, s_nt * sizeof *s_t); s_nt *= 2; } t->vivo = 1; t->par[0] = 0x2702; t->par[1] = 0x2601; t->par[2] = t->par[3] = 0x2901; s_t[v] = t; s_libre = v + 1; r[i] = v; } }
+static void f_GenTextures(int n, U *r) { int i; for (i = 0; i < n; i++) { U v = s_libre; Tex *t = calloc(1, sizeof *t); PS4_Vivos[1]++; if (!s_nt) { s_nt = 1024; s_t = calloc(s_nt, sizeof *s_t); s_libre = v = 1; } while (v < s_nt && s_t[v]) v++; if (v == s_nt) { Tex **g = realloc(s_t, 2 * s_nt * sizeof *s_t); if (!g) { free(t); r[i] = 0; continue; } s_t = g; memset(s_t + s_nt, 0, s_nt * sizeof *s_t); s_nt *= 2; } t->vivo = 1; t->par[0] = 0x2702; t->par[1] = 0x2601; t->par[2] = t->par[3] = 0x2901; s_t[v] = t; s_libre = v + 1; r[i] = v; } }
 static void f_DeleteTextures(int n, const U *r) { int i; U u, c; for (i = 0; i < n; i++) { Tex *t = tex(r[i]); if (!t) continue; PS4_Vivos[1]--; lista_quitar(t); soltar(t); for (u = 0; u < NU; u++) for (c = 0; c < 2; c++) { if (s_bound[u][c] == r[i]) s_bound[u][c] = 0; if (t->real && s_realb[u][c] == t->real) s_realb[u][c] = 0; } if (t->real) zlDeleteTextures(1, &t->real); free(t); s_t[r[i]] = NULL; if (r[i] < s_libre) s_libre = r[i]; } }
 static int f_IsTexture(U v) { return tex(v) != NULL; }
 static void f_ActiveTexture(U u) { u -= 0x84C0; if (u < NU) unidad(u); }
@@ -138,6 +138,7 @@ static void f_TexImage2D(U g, int l, int inter, int w, int h, int b, U f, U tp, 
 }
 static void f_CompressedTexImage2D(U g, int l, U inter, int w, int h, int b, int n, const void *p) {
     Tex *t = actual(g); if (!t || g != T2D) { if (l == 0) { if (t) t->mip = 0; zlCompressedTexImage2D(g, 0, inter, w, h, b, n, p); if (t) filtro(t); } return; } if (l >= NMAX || !p) return;
+    if (w < 1 || h < 1 || n < ((w + 3) / 4) * ((h + 3) / 4) * (inter >= 0x83F2 && inter <= 0x83F3 ? 16 : 8)) return; /* archivo cortado */
     if (l == 0) { lista_quitar(t); base(t, w, h, inter, inter, 0, inter); } else if (!t->pend || t->dxt != inter) return;
     free(t->n[l].d); t->n[l].d = malloc((size_t)n + 16); if (t->n[l].d) memcpy(t->n[l].d, p, (size_t)n); t->n[l].bytes = n; t->n[l].w = w; t->n[l].h = h; lista_poner(t);
 }

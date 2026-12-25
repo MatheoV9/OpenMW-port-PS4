@@ -119,7 +119,7 @@ int main()
     std::setvbuf(stdout, nullptr, _IOLBF, 1024);
     PS4_CandadoFILE(stdout);
     PS4_CandadoFILE(stderr);
-    std::printf("[PS4] OpenMW 0.51 para PS4, prueba 9 (MXV9)\n");
+    std::printf("[PS4] OpenMW 0.51 para PS4, prueba 10 (MXV9)\n");
     std::printf("[PS4] detector de caidas: %d %d\n", PS4_Vigia[0], PS4_Vigia[1]);
     logMemory("inicio");
     setenv("TMPDIR", "/data/openmw/tmp", 1);

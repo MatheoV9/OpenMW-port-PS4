@@ -96,7 +96,7 @@ To change the language later, use the **Idioma / Language** button on the launch
 
 ### Mods
 
-Copy each mod to `/data/openmw/mods`, in its own folder or still packed, and turn it on in the launcher's **Mods** tab. You can also put them in `openmw/mods` on a USB drive. Mods that need MWSE don't work in OpenMW.
+Copy each mod to `/data/openmw/mods`, in its own folder or still packed, and turn it on in the launcher's **Mods** tab. You can also put them in `openmw/mods` on a USB drive. Mods that need MWSE don't work in OpenMW. If a `.rar` comes in several parts, copy all of them to the same folder.
 
 ### If something goes wrong
 
