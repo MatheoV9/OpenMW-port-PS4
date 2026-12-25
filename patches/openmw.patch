@@ -11,7 +11,7 @@ index 3fc1b83..fd030fd 100644
      osgdb_freetype
      osgdb_jpeg
 diff --git a/apps/openmw/CMakeLists.txt b/apps/openmw/CMakeLists.txt
-index 17c4e96..56709af 100644
+index 17c4e96..f82ddd5 100644
 --- a/apps/openmw/CMakeLists.txt
 +++ b/apps/openmw/CMakeLists.txt
 @@ -43,7 +43,7 @@ add_openmw_dir (mwgui
@@ -42,7 +42,7 @@ index 17c4e96..56709af 100644
 +
 +if (PS4)
 +    target_link_libraries(openmw /home/claude/mw/p18/lib/libarchive.a /home/claude/mw/p18/lib/liblzma.a /home/claude/mw/p18/lib/libz.a)
-+    target_link_options(openmw PRIVATE /home/claude/mw/rt/heap.o /home/claude/mw/rt/compat.o /home/claude/mw/rt/extra.o /home/claude/mw/rt/weak.o /home/claude/mw/rt/sem.o /home/claude/mw/rt/lock.o /home/claude/mw/rt/attr.o /home/claude/mw/rt/rapido.o --wrap=malloc --wrap=free --wrap=calloc /home/claude/mw/rt/sinuso.o --wrap=pthread_once /home/claude/mw/rt/libcfix.o /home/claude/mw/rt/removeall.o /home/claude/mw/rt/cierre.o --wrap=cpuset_getaffinity --wrap=fcntl --wrap=_ZNSt3__14__fs10filesystem12__remove_allERKNS1_4pathEPNS_10error_codeE --wrap=pthread_create --wrap=pthread_mutexattr_init --wrap=pthread_mutexattr_settype --wrap=pthread_mutexattr_destroy --wrap=pthread_mutex_init)
++    target_link_options(openmw PRIVATE /home/claude/mw/rt/heap.o /home/claude/mw/rt/compat.o /home/claude/mw/rt/extra.o /home/claude/mw/rt/weak.o /home/claude/mw/rt/sem.o /home/claude/mw/rt/lock.o /home/claude/mw/rt/attr.o /home/claude/mw/rt/rapido.o --wrap=malloc --wrap=free --wrap=calloc --wrap=realloc /home/claude/mw/rt/sinuso.o --wrap=pthread_once /home/claude/mw/rt/libcfix.o /home/claude/mw/rt/removeall.o /home/claude/mw/rt/cierre.o --wrap=cpuset_getaffinity --wrap=fcntl --wrap=_ZNSt3__14__fs10filesystem12__remove_allERKNS1_4pathEPNS_10error_codeE --wrap=pthread_create --wrap=pthread_mutexattr_init --wrap=pthread_mutexattr_settype --wrap=pthread_mutexattr_destroy --wrap=pthread_mutex_init)
 +endif()
 diff --git a/apps/openmw/engine.cpp b/apps/openmw/engine.cpp
 index 55b8a8f..2694c57 100644

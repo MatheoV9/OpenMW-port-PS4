@@ -23,7 +23,7 @@ static void cayo(int s, void *info, void *uc) {
     fd = open("/data/openmw/cierre.log", O_WRONLY | O_CREAT | O_TRUNC, 0666);
     PS4_Notify("OpenMW se cerro por un error / OpenMW crashed. Logs: /data/openmw/cierre.log, ps4.log");
     if (fd >= 0 || PS4_FdRegistro >= 0) {
-        t("[CAIDA] senal "); h(s); t(" base "); h(BASE); t(" version 1.07"); fin();
+        t("[CAIDA] senal "); h(s); t(" base "); h(BASE); t(" version 1.08"); fin();
         if (info) { const uint64_t *q = info; t("info"); for (int i = 0; i < 8; i++) { t(" "); h(q[i]); } fin(); }
         if (uc) { const uint64_t *q = uc; for (int i = 0; i < 64; i += 8) { t("reg "); h(i * 8); t(":"); for (int j = 0; j < 8; j++) { t(" "); h(q[i + j]); } fin(); } }
         if (fd >= 0) fsync(fd); if (PS4_FdRegistro >= 0) fsync(PS4_FdRegistro); // lo anterior ya queda guardado aunque falle leer la pila

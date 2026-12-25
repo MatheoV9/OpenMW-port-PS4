@@ -69,3 +69,13 @@ void __wrap_free(void *p) { if (!p) return; const size_t t = ((const size_t *)p)
     if (__builtin_expect((t & 1) && c < CL, 1)) { *(void **)p = T.l[c]; T.l[c] = p; if (__builtin_expect(++T.n[c] > tope(c), 0)) sobrante(c); return; } __real_free(p); }
 void *__wrap_calloc(size_t a, size_t b) { size_t n; if (__builtin_mul_overflow(a, b, &n)) return 0; if (((n + 47) >> 5) < CL) { void *p = __wrap_malloc(n); if (p) memset(p, 0, n); return p; } return __real_calloc(a, b); }
 #endif
+// El realloc de musl cuenta con mremap, que la consola no tiene: al achicar un bloque grande copiaba el tamano viejo entero
+// sobre el nuevo y pisaba la memoria vecina. Los bloques grandes (bit 0 en cero: mapeados aparte) se mueven aca.
+extern void *__real_realloc(void *, size_t);
+void *__wrap_realloc(void *p, size_t n) {
+    if (!p) return __wrap_malloc(n);
+    const size_t t = ((const size_t *)p)[-1];
+    if (t & 1) return __real_realloc(p, n);
+    const size_t viejo = t - 16; if (n <= viejo && n >= viejo / 2) return p;
+    void *q = __wrap_malloc(n); if (!q) return n <= viejo ? p : 0;
+    memcpy(q, p, n < viejo ? n : viejo); __wrap_free(p); return q; }

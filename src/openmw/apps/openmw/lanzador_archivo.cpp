@@ -237,7 +237,10 @@ namespace Lanzador
                 return T("El archivo tiene contraseña.");
             if (t.find("nrecognized") != std::string::npos)
                 return T("No es un archivo .7z, .zip o .rar, o está dañado.");
-            if (t.find("runcated") != std::string::npos || t.find("CRC") != std::string::npos || t.find("checksum") != std::string::npos)
+            bool roto = false;
+            for (const char* p : { "nsupported block", "header", "nvalid", "amaged", "orrupt", "rong", "ad " })
+                roto = roto || t.find(p) != std::string::npos;
+            if (roto || t.find("runcated") != std::string::npos || t.find("CRC") != std::string::npos || t.find("checksum") != std::string::npos)
                 return T("El archivo está incompleto o dañado. Volvé a copiarlo.");
             return T("No se pudo abrir: {}", t);
         };

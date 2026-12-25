@@ -51,6 +51,19 @@ index 5f5b3f1..ea1511e 100644
  	/* FreeBSD: if it supports DIOCGMEDIASIZE ioctl, it's disk-like. */
  	else if (S_ISCHR(st.st_mode) &&
  	    ioctl(fd, DIOCGMEDIASIZE, &mediasize) == 0 &&
+diff --git a/libarchive/archive_read_support_format_rar5.c b/libarchive/archive_read_support_format_rar5.c
+index 48dde0c..b91e77f 100644
+--- a/libarchive/archive_read_support_format_rar5.c
++++ b/libarchive/archive_read_support_format_rar5.c
+@@ -1805,7 +1805,7 @@ static int process_head_file(struct archive_read* a, struct rar5* rar,
+ 
+ 	/* Check if window_size is a sane value. Also, if the file is not
+ 	 * declared as a directory, disallow window_size == 0. */
+-	if(window_size > (64 * 1024 * 1024) ||
++	if(window_size > (256 * 1024 * 1024) ||
+ 	    (rar->file.dir == 0 && window_size == 0))
+ 	{
+ 		archive_set_error(&a->archive, ARCHIVE_ERRNO_FILE_FORMAT,
 diff --git a/libarchive/archive_write_disk_posix.c b/libarchive/archive_write_disk_posix.c
 index f153372..cc2eb3d 100644
 --- a/libarchive/archive_write_disk_posix.c

@@ -44,4 +44,5 @@ new='<rootdir>'+''.join(E.tostring(x,'unicode') for x in root)+tree('')+'</rootd
 open('pkg.gp4','w').write(g.replace('<rootdir>'+body+'</rootdir>',new))
 PY
 $P pkg_build pkg.gp4 .
-ls -la *.pkg
+# Nombre final / final name: OpenMW-PS4-1.07.pkg, o / or OpenMW-PS4-1.07-completo.pkg con / with MODULOS
+N=OpenMW-PS4-${VER#0}${MODULOS:+-completo}.pkg; mv -f $CID.pkg $N; ls -la $N
