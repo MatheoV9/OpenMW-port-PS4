@@ -1,0 +1,71 @@
+diff --git a/src/audio/SDL_audio.c b/src/audio/SDL_audio.c
+index 96586fe..91f9418 100644
+--- a/src/audio/SDL_audio.c
++++ b/src/audio/SDL_audio.c
+@@ -41,7 +41,13 @@ static SDL_AudioDriver current_audio;
+ static SDL_AudioDevice *open_devices[16];
+ 
+ /* Available audio drivers */
++#ifdef __PS4__
++extern AudioBootStrap PS4AUDIO_bootstrap;
++#endif
+ static const AudioBootStrap *const bootstrap[] = {
++#ifdef __PS4__
++    &PS4AUDIO_bootstrap,
++#endif
+ #ifdef SDL_AUDIO_DRIVER_PULSEAUDIO
+     &PULSEAUDIO_bootstrap,
+ #endif
+diff --git a/src/joystick/SDL_joystick.c b/src/joystick/SDL_joystick.c
+index 4fe0b6a..87c1251 100644
+--- a/src/joystick/SDL_joystick.c
++++ b/src/joystick/SDL_joystick.c
+@@ -606,6 +606,9 @@ static void SDLCALL SDL_JoystickAllowBackgroundEventsChanged(void *userdata, con
+     }
+ }
+ 
++#ifdef __PS4__
++extern void PS4_AttachPad(void);
++#endif
+ int SDL_JoystickInit(void)
+ {
+     int i, status;
+@@ -653,6 +656,11 @@ int SDL_JoystickInit(void)
+     if (status < 0) {
+         SDL_JoystickQuit();
+     }
++#ifdef __PS4__
++    if (status == 0) {
++        PS4_AttachPad();
++    }
++#endif
+ 
+     return status;
+ }
+diff --git a/src/video/SDL_video.c b/src/video/SDL_video.c
+index a593e21..35065a6 100644
+--- a/src/video/SDL_video.c
++++ b/src/video/SDL_video.c
+@@ -69,7 +69,13 @@
+ #endif
+ 
+ /* Available video drivers */
++#ifdef __PS4__
++extern VideoBootStrap PS4_bootstrap;
++#endif
+ static VideoBootStrap *bootstrap[] = {
++#ifdef __PS4__
++    &PS4_bootstrap,
++#endif
+ #ifdef SDL_VIDEO_DRIVER_COCOA
+     &COCOA_bootstrap,
+ #endif
+@@ -577,7 +583,7 @@ int SDL_VideoInit(const char *driver_name)
+         SDL_DisableScreenSaver();
+     }
+ 
+-#if !defined(SDL_VIDEO_DRIVER_N3DS)
++#if !defined(SDL_VIDEO_DRIVER_N3DS) && !defined(__PS4__)
+     /* In the initial state we don't want to pop up an on-screen keyboard,
+      * but we do want to allow text input from other mechanisms.
+      */

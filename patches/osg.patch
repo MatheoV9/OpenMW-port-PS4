@@ -1,0 +1,232 @@
+diff --git a/include/osg/Program b/include/osg/Program
+index e9e2682..25c4e57 100644
+--- a/include/osg/Program
++++ b/include/osg/Program
+@@ -299,9 +299,9 @@ class OSG_EXPORT Program : public osg::StateAttribute
+                 }
+ 
+ 
+-                inline void apply(const Uniform& uniform) const
++                __attribute__((always_inline)) inline void apply(const Uniform& uniform) const
+                 {
+-                    GLint location = getUniformLocation(uniform.getNameID());
++                    GLint location = fastUniformLocation(uniform.getNameID());
+                     if (location>=0)
+                     {
+                         const Uniform* lastAppliedUniform = _lastAppliedUniformList[location].first.get();
+@@ -325,6 +325,10 @@ class OSG_EXPORT Program : public osg::StateAttribute
+                 const ActiveUniformMap& getActiveUniforms() const {return _uniformInfoMap;}
+                 const ActiveVarInfoMap& getActiveAttribs() const {return _attribInfoMap;}
+                 const UniformBlockMap& getUniformBlocks() const {return _uniformBlockMap; }
++                // PS4: direct table by program handle, the map lookup was 10% of the drawing time. t[0] = number of names.
++                __attribute__((always_inline)) inline GLint fastUniformLocation( unsigned int id ) const { const short* t = _glProgramHandle < 4096 ? s_uniformTable[_glProgramHandle] : 0; if (t) return id < static_cast<unsigned int>(t[0]) ? t[1 + id] : -1; ActiveUniformMap::const_iterator itr = _uniformInfoMap.find(id); return (itr!=_uniformInfoMap.end()) ? itr->second._location : -1; }
++                static short* s_uniformTable[4096];
++                void buildUniformTable() const;
+                 inline GLint getUniformLocation( unsigned int uniformNameID ) const { ActiveUniformMap::const_iterator itr = _uniformInfoMap.find(uniformNameID); return (itr!=_uniformInfoMap.end()) ? itr->second._location : -1; }
+ 
+                 /**
+diff --git a/src/OpenThreads/pthreads/PThread.cpp b/src/OpenThreads/pthreads/PThread.cpp
+index 49c75b7..1d2f0e9 100644
+--- a/src/OpenThreads/pthreads/PThread.cpp
++++ b/src/OpenThreads/pthreads/PThread.cpp
+@@ -21,6 +21,10 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ #include <pthread.h>
++#ifdef __PS4__
++#include <sched.h>
++#define pthread_yield sched_yield
++#endif
+ #if defined(HAVE_PTHREAD_SETAFFINITY_NP) && defined(__FreeBSD__)
+     #include <pthread_np.h>
+ #endif
+diff --git a/src/osg/BufferObject.cpp b/src/osg/BufferObject.cpp
+index b94d980..3a2ddd3 100644
+--- a/src/osg/BufferObject.cpp
++++ b/src/osg/BufferObject.cpp
+@@ -16,6 +16,8 @@
+ #include <float.h>
+ 
+ #include <osg/BufferObject>
++#include <set>
++#include <vector>
+ #include <osg/Notify>
+ #include <osg/GLExtensions>
+ #include <osg/GLExtensions>
+@@ -289,8 +291,20 @@ GLBufferObjectSet::GLBufferObjectSet(GLBufferObjectManager* parent, const Buffer
+     OSG_INFO<<"GLBufferObjectSet::GLBufferObjectSet _profile._size="<<_profile._size<<std::endl;
+ }
+ 
++// There is one GLBufferObjectSet per buffer size, thousands of them. Walking all of them every frame spent the whole time
++// budget before reaching the last ones, whose buffers were never deleted. Only the sets that have something to delete are kept here.
++namespace
++{
++    OpenThreads::Mutex s_dirtyMutex;
++    std::set<GLBufferObjectSet*> s_dirtySets;
++}
++
+ GLBufferObjectSet::~GLBufferObjectSet()
+ {
++    {
++        OpenThreads::ScopedLock<OpenThreads::Mutex> lock(s_dirtyMutex);
++        s_dirtySets.erase(this);
++    }
+ #if 0
+     OSG_NOTICE<<"GLBufferObjectSet::~GLBufferObjectSet(), _numOfGLBufferObjects="<<_numOfGLBufferObjects<<std::endl;
+     OSG_NOTICE<<"     _orphanedGLBufferObjects = "<<_orphanedGLBufferObjects.size()<<std::endl;
+@@ -789,6 +803,12 @@ void GLBufferObjectSet::orphan(GLBufferObject* to)
+     // disconnect from original texture
+     to->setBufferObject(0);
+ 
++    if (_pendingOrphanedGLBufferObjects.empty())
++    {
++        OpenThreads::ScopedLock<OpenThreads::Mutex> dirtyLock(s_dirtyMutex);
++        s_dirtySets.insert(this);
++    }
++
+     // add orphan 'to' to the pending list of orphans, these will then be
+     // handled in the handlePendingOrphandedGLBufferObjects() where the TO's
+     // will be removed from the active list, and then placed in the orhpanGLBufferObject
+@@ -979,12 +999,28 @@ void GLBufferObjectManager::flushDeletedGLObjects(double currentTime, double& av
+ {
+     ElapsedTime elapsedTime(&(getDeleteTime()));
+ 
+-    for(GLBufferObjectSetMap::iterator itr = _glBufferObjectSetMap.begin();
+-        (itr != _glBufferObjectSetMap.end()) && (availableTime > 0.0);
+-        ++itr)
++    std::vector<GLBufferObjectSet*> sets;
++    {
++        OpenThreads::ScopedLock<OpenThreads::Mutex> lock(s_dirtyMutex);
++        sets.assign(s_dirtySets.begin(), s_dirtySets.end());
++        s_dirtySets.clear();
++    }
++
++    // The console has room for 20480 graphics objects in total: the more there are waiting, the more time is given.
++    const double extra = double(getNumberOrphanedGLBufferObjects()) * 2.0e-6;
++    availableTime += extra;
++
++    std::size_t i = 0;
++    for (; i < sets.size() && availableTime > 0.0; ++i)
++        sets[i]->flushDeletedGLBufferObjects(currentTime, availableTime);
++    // the last one may have been left half way; flushing it again when it is empty costs nothing
++    if (i > 0) --i;
++    if (i < sets.size() && availableTime <= 0.0)
+     {
+-        (*itr).second->flushDeletedGLBufferObjects(currentTime, availableTime);
++        OpenThreads::ScopedLock<OpenThreads::Mutex> lock(s_dirtyMutex);
++        s_dirtySets.insert(sets.begin() + i, sets.end());
+     }
++    availableTime -= extra;
+ }
+ 
+ void GLBufferObjectManager::newFrame(osg::FrameStamp* fs)
+diff --git a/src/osg/FrameBufferObject.cpp b/src/osg/FrameBufferObject.cpp
+index c3988e0..e36fcdc 100644
+--- a/src/osg/FrameBufferObject.cpp
++++ b/src/osg/FrameBufferObject.cpp
+@@ -764,6 +764,10 @@ void FrameBufferObject::apply(State &state, BindTarget target) const
+             switch(i->first)
+             {
+                 case(Camera::PACKED_DEPTH_STENCIL_BUFFER):
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++                    // Piglet has no packed depth-stencil: depth only
++                    fa.attach(state, target, GL_DEPTH_ATTACHMENT_EXT, ext);
++#else
+                     if (ext->isPackedDepthStencilSupported)
+                     {
+                         fa.attach(state, target, GL_DEPTH_ATTACHMENT_EXT, ext);
+@@ -775,6 +779,7 @@ void FrameBufferObject::apply(State &state, BindTarget target) const
+                             "Warning: FrameBufferObject: could not attach PACKED_DEPTH_STENCIL_BUFFER, "
+                             "EXT_packed_depth_stencil is not supported!" << std::endl;
+                     }
++#endif
+                     break;
+ 
+                 default:
+diff --git a/src/osg/GLExtensions.cpp b/src/osg/GLExtensions.cpp
+index 5ecf63a..7f62708 100644
+--- a/src/osg/GLExtensions.cpp
++++ b/src/osg/GLExtensions.cpp
+@@ -327,10 +327,16 @@ OSG_INIT_SINGLETON_PROXY(GLExtensionDisableStringInitializationProxy, osg::getGL
+ 
+ #else
+ 
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++    extern "C" void* gl4es_GetProcAddress(const char* name);
++#endif
+     void* osg::getGLExtensionFuncPtr(const char *funcName)
+     {
+         // OSG_NOTICE<<"osg::getGLExtensionFuncPtr("<<funcName<<")"<<std::endl;
+-    #if defined(__ANDROID__)
++    #if defined(__PS4__) || defined(MW_HOSTTEST)
++        return gl4es_GetProcAddress(funcName);
++
++    #elif defined(__ANDROID__)
+         #if defined(OSG_GLES1_AVAILABLE)
+             static void *handle = dlopen("libGLESv1_CM.so", RTLD_NOW);
+         #elif defined(OSG_GLES2_AVAILABLE)
+diff --git a/src/osg/Program.cpp b/src/osg/Program.cpp
+index 493d9fc..d7b8297 100644
+--- a/src/osg/Program.cpp
++++ b/src/osg/Program.cpp
+@@ -671,6 +671,7 @@ Program::PerContextProgram::PerContextProgram(const Program* program, unsigned i
+ 
+ Program::PerContextProgram::~PerContextProgram()
+ {
++    if (_glProgramHandle < 4096) { delete[] s_uniformTable[_glProgramHandle]; s_uniformTable[_glProgramHandle] = 0; }
+     if (_ownsProgramHandle)
+     {
+         osg::get<GLProgramManager>(_contextID)->scheduleGLObjectForDeletion(_glProgramHandle);
+@@ -685,6 +686,22 @@ void Program::PerContextProgram::requestLink()
+ }
+ 
+ 
++short* Program::PerContextProgram::s_uniformTable[4096];
++void Program::PerContextProgram::buildUniformTable() const
++{
++    if (_glProgramHandle >= 4096) return;
++    short*& table = s_uniformTable[_glProgramHandle];
++    delete[] table;
++    table = 0;
++    const unsigned int size = _uniformInfoMap.empty() ? 1 : _uniformInfoMap.rbegin()->first + 1;
++    if (size > 30000) return;
++    short* t = new short[size + 1];
++    t[0] = static_cast<short>(size);
++    for (unsigned int i = 0; i < size; ++i) t[1 + i] = -1;
++    for (ActiveUniformMap::const_iterator it = _uniformInfoMap.begin(); it != _uniformInfoMap.end(); ++it) if (it->second._location > 32000) { delete[] t; return; } else t[1 + it->first] = static_cast<short>(it->second._location);
++    table = t;
++}
++
+ void Program::PerContextProgram::linkProgram(osg::State& state)
+ {
+     if( ! _needsLink ) return;
+@@ -759,6 +776,7 @@ void Program::PerContextProgram::linkProgram(osg::State& state)
+     _uniformInfoMap.clear();
+     _attribInfoMap.clear();
+     _lastAppliedUniformList.clear();
++    if (_glProgramHandle < 4096) { delete[] s_uniformTable[_glProgramHandle]; s_uniformTable[_glProgramHandle] = 0; }
+ 
+     if (!_loadedBinary)
+     {
+@@ -928,6 +946,7 @@ void Program::PerContextProgram::linkProgram(osg::State& state)
+         }
+         delete [] name;
+     }
++    buildUniformTable();
+ 
+     // print atomic counter
+ 
+diff --git a/src/osgUtil/RenderStage.cpp b/src/osgUtil/RenderStage.cpp
+index f0d2315..66a2917 100644
+--- a/src/osgUtil/RenderStage.cpp
++++ b/src/osgUtil/RenderStage.cpp
+@@ -242,6 +242,9 @@ void RenderStage::runCameraSetUp(osg::RenderInfo& renderInfo)
+ 
+     osg::Camera::BufferAttachmentMap& bufferAttachments = _camera->getBufferAttachmentMap();
+ 
++    // The application already chose a frame buffer in the cull traversal: do not build another one just to throw it away.
++    if (_fbo.valid() && bufferAttachments.empty()) return;
++
+     _bufferAttachmentMap.clear();
+ 
+     // compute the required dimensions

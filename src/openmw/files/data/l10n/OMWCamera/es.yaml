@@ -1,0 +1,71 @@
+Camera: "OpenMW: cámara"
+settingsPageDescription: "Opciones de la cámara de OpenMW."
+
+thirdPersonSettings: "Tercera persona"
+
+viewOverShoulder: "Vista por encima del hombro"
+viewOverShoulderDescription: |
+    Controla la vista en tercera persona.
+      No: la vista queda centrada en la cabeza del personaje. La mira no se ve.
+      Sí: con el arma guardada, la cámara se ubica detrás del hombro y la mira se ve siempre.
+
+shoulderOffsetX: "Desplazamiento horizontal del hombro"
+shoulderOffsetXDescription: >
+    Desplazamiento horizontal de la vista por encima del hombro.
+    Para el hombro izquierdo, poner un valor negativo.
+
+shoulderOffsetY: "Desplazamiento vertical del hombro"
+shoulderOffsetYDescription: >
+    Desplazamiento vertical de la vista por encima del hombro.
+
+autoSwitchShoulder: "Cambiar de hombro solo"
+autoSwitchShoulderDescription: >
+    Si un obstáculo empujaría la cámara contra el personaje,
+    la cámara pasa sola al hombro que está más lejos del obstáculo.
+
+zoomOutWhenMoveCoef: "Alejar la cámara al moverse"
+zoomOutWhenMoveCoefDescription: >
+    Aleja la cámara (valor positivo) o la acerca (valor negativo) mientras el personaje se mueve.
+    Solo funciona con "Vista por encima del hombro" activada. Con cero se desactiva (de fábrica: 20.0).
+
+previewIfStandStill: "Girar la cámara al estar quieto"
+previewIfStandStillDescription: >
+    Evita que el personaje gire hacia donde mira la cámara mientras está quieto y con el arma guardada.
+
+deferredPreviewRotation: "Giro suave al terminar la vista libre"
+deferredPreviewRotationDescription: |
+    Activado: el personaje gira de a poco hacia donde mira la cámara al salir de la vista libre.
+    Desactivado: gira la cámara en lugar del personaje.
+
+ignoreNC: "Ignorar la marca 'No Collision'"
+ignoreNCDescription: >
+    Evita que la cámara atraviese objetos que tienen activada la marca NC (sin colisión) en su modelo NIF.
+
+move360: "Movimiento en 360 grados"
+move360Description: >
+    Con el arma guardada, el personaje se mueve en cualquier dirección sin importar hacia dónde mira la cámara.
+    Por ejemplo, al correr hacia atrás el personaje mira a la cámara.
+
+move360TurnSpeed: "Velocidad de giro en 360 grados"
+move360TurnSpeedDescription: "Multiplicador de la velocidad de giro (de fábrica: 5.0)."
+
+slowViewChange: "Cambio de vista suave"
+slowViewChangeDescription: "El paso de primera a tercera persona deja de ser instantáneo."
+
+povAutoSwitch: "Pasar solo a primera persona"
+povAutoSwitchDescription: "Pasa a primera persona si hay un obstáculo justo detrás del personaje."
+
+
+headBobbingSettings: "Balanceo de la cabeza en primera persona"
+
+headBobbing_enabled: "Activado"
+headBobbing_enabledDescription: ""
+
+headBobbing_step: "Largo del paso"
+headBobbing_stepDescription: "El largo de cada paso (de fábrica: 90.0)."
+
+headBobbing_height: "Altura del paso"
+headBobbing_heightDescription: "Cuánto sube y baja la cabeza (de fábrica: 3.0)."
+
+headBobbing_roll: "Inclinación máxima"
+headBobbing_rollDescription: "El ángulo máximo de inclinación, en grados (de fábrica: 0.2)."

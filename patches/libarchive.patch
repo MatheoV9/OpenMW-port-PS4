@@ -1,0 +1,79 @@
+diff --git a/libarchive/archive_read_disk_posix.c b/libarchive/archive_read_disk_posix.c
+index a7a98e9..6ef20e3 100644
+--- a/libarchive/archive_read_disk_posix.c
++++ b/libarchive/archive_read_disk_posix.c
+@@ -2202,7 +2202,7 @@ tree_reopen(struct tree *t, const char *path, int restore_time)
+ #elif defined(O_SEARCH)
+ 	/* SunOS */
+ 	const int o_flag = O_SEARCH;
+-#elif defined(__FreeBSD__) && defined(O_EXEC)
++#elif (defined(__FreeBSD__) && !defined(__PS4__)) && defined(O_EXEC)
+ 	/* FreeBSD */
+ 	const int o_flag = O_EXEC;
+ #endif
+@@ -2229,7 +2229,7 @@ tree_reopen(struct tree *t, const char *path, int restore_time)
+ 	t->maxOpenCount = t->openCount = 1;
+ 	t->initial_dir_fd = open(".", O_RDONLY | O_CLOEXEC);
+ #if defined(O_PATH) || defined(O_SEARCH) || \
+- (defined(__FreeBSD__) && defined(O_EXEC))
++ ((defined(__FreeBSD__) && !defined(__PS4__)) && defined(O_EXEC))
+ 	/*
+ 	 * Most likely reason to fail opening "." is that it's not readable,
+ 	 * so try again for execute. The consequences of not opening this are
+diff --git a/libarchive/archive_read_open_filename.c b/libarchive/archive_read_open_filename.c
+index 5f5b3f1..ea1511e 100644
+--- a/libarchive/archive_read_open_filename.c
++++ b/libarchive/archive_read_open_filename.c
+@@ -49,7 +49,7 @@
+ #ifdef HAVE_UNISTD_H
+ #include <unistd.h>
+ #endif
+-#if defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
++#if (defined(__FreeBSD__) && !defined(__PS4__)) || defined(__FreeBSD_kernel__)
+ #include <sys/disk.h>
+ #elif defined(__NetBSD__) || defined(__OpenBSD__)
+ #include <sys/disklabel.h>
+@@ -257,7 +257,7 @@ file_open(struct archive *a, void *client_data)
+ #endif
+ 	int fd = -1;
+ 	int is_disk_like = 0;
+-#if defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
++#if (defined(__FreeBSD__) && !defined(__PS4__)) || defined(__FreeBSD_kernel__)
+ 	off_t mediasize = 0; /* FreeBSD-specific, so off_t okay here. */
+ #elif defined(__NetBSD__) || defined(__OpenBSD__)
+ 	struct disklabel dl;
+@@ -348,7 +348,7 @@ file_open(struct archive *a, void *client_data)
+ 		/* Regular files act like disks. */
+ 		is_disk_like = 1;
+ 	}
+-#if defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
++#if (defined(__FreeBSD__) && !defined(__PS4__)) || defined(__FreeBSD_kernel__)
+ 	/* FreeBSD: if it supports DIOCGMEDIASIZE ioctl, it's disk-like. */
+ 	else if (S_ISCHR(st.st_mode) &&
+ 	    ioctl(fd, DIOCGMEDIASIZE, &mediasize) == 0 &&
+diff --git a/libarchive/archive_write_disk_posix.c b/libarchive/archive_write_disk_posix.c
+index f153372..cc2eb3d 100644
+--- a/libarchive/archive_write_disk_posix.c
++++ b/libarchive/archive_write_disk_posix.c
+@@ -446,7 +446,7 @@ la_opendirat(int fd, const char *path) {
+ 	    | O_PATH
+ #elif defined(O_SEARCH)
+ 	    | O_SEARCH
+-#elif defined(__FreeBSD__) && defined(O_EXEC)
++#elif (defined(__FreeBSD__) && !defined(__PS4__)) && defined(O_EXEC)
+ 	    | O_EXEC
+ #else
+ 	    | O_RDONLY
+diff --git a/libarchive/archive_write_set_format_filter_by_ext.c b/libarchive/archive_write_set_format_filter_by_ext.c
+index 1bb33b0..b3cae50 100644
+--- a/libarchive/archive_write_set_format_filter_by_ext.c
++++ b/libarchive/archive_write_set_format_filter_by_ext.c
+@@ -49,7 +49,7 @@ struct { const char *name; int (*format)(struct archive *); int (*filter)(struct
+ 	{ ".jar",	archive_write_set_format_zip,             archive_write_add_filter_none},
+ 	{ ".cpio",	archive_write_set_format_cpio,            archive_write_add_filter_none},
+ 	{ ".iso",	archive_write_set_format_iso9660,         archive_write_add_filter_none},
+-#if defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__NetBSD__) || defined(__OpenBSD__)
++#if (defined(__FreeBSD__) && !defined(__PS4__)) || defined(__FreeBSD_kernel__) || defined(__NetBSD__) || defined(__OpenBSD__)
+ 	{ ".a",	        archive_write_set_format_ar_bsd,          archive_write_add_filter_none},
+ 	{ ".ar",	archive_write_set_format_ar_bsd,          archive_write_add_filter_none},
+ #else         

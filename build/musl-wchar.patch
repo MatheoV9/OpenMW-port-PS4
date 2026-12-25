@@ -1,0 +1,13 @@
+diff --git a/arch/ps4/bits/alltypes.h.in b/arch/ps4/bits/alltypes.h.in
+index aeed40a..7d92542 100644
+--- a/arch/ps4/bits/alltypes.h.in
++++ b/arch/ps4/bits/alltypes.h.in
+@@ -6,7 +6,7 @@
+ #define __LONG_MAX 0x7fffffffffffffffL
+ 
+ #ifndef __cplusplus
+-TYPEDEF unsigned short wchar_t;
++TYPEDEF int wchar_t;
+ #endif
+ 
+ #if defined(__FLT_EVAL_METHOD__) && __FLT_EVAL_METHOD__ == 2

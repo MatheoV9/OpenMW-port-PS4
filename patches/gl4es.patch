@@ -1,0 +1,527 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index e6ef456..b598b94 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -46,6 +46,7 @@ SET(GL_SRC
+     ${CMAKE_CURRENT_SOURCE_DIR}/gl/planes.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/gl/pointsprite.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/gl/preproc.c
++    ${CMAKE_CURRENT_SOURCE_DIR}/gl/resolver.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/gl/program.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/gl/queries.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/gl/raster.c
+diff --git a/src/gl/buffers.c b/src/gl/buffers.c
+index 4ea062c..1b685f2 100644
+--- a/src/gl/buffers.c
++++ b/src/gl/buffers.c
+@@ -163,6 +163,8 @@ void APIENTRY_GL4ES gl4es_glBindBuffer(GLenum target, GLuint buffer) {
+     noerrorShim();
+ }
+ 
++extern int PS4_LugarMallas(void) __attribute__((weak)); // 0 when the console has no room for more buffers
++
+ void APIENTRY_GL4ES gl4es_glBufferData(GLenum target, GLsizeiptr size, const GLvoid * data, GLenum usage) {
+     DBG(printf("glBufferData(%s, %zi, %p, %s)\n", PrintEnum(target), size, data, PrintEnum(usage));)
+ 	if (!buffer_target(target)) {
+@@ -193,8 +195,12 @@ void APIENTRY_GL4ES gl4es_glBufferData(GLenum target, GLsizeiptr size, const GLv
+     if(go_real) {
+         if(!buff->real_buffer) {
+             LOAD_GLES(glGenBuffers);
+-            gles_glGenBuffers(1, &buff->real_buffer);
++            if(!PS4_LugarMallas || PS4_LugarMallas()) gles_glGenBuffers(1, &buff->real_buffer);
+         }
++        // the driver may be out of buffers: then draw from the copy in main memory
++        if(!buff->real_buffer) go_real = 0;
++    }
++    if(go_real) {
+         LOAD_GLES(glBufferData);
+         LOAD_GLES(glBindBuffer);
+         bindBuffer(target, buff->real_buffer);
+@@ -250,8 +256,12 @@ void APIENTRY_GL4ES gl4es_glNamedBufferData(GLuint buffer, GLsizeiptr size, cons
+     if(go_real) {
+         if(!buff->real_buffer) {
+             LOAD_GLES(glGenBuffers);
+-            gles_glGenBuffers(1, &buff->real_buffer);
++            if(!PS4_LugarMallas || PS4_LugarMallas()) gles_glGenBuffers(1, &buff->real_buffer);
+         }
++        // the driver may be out of buffers: then draw from the copy in main memory
++        if(!buff->real_buffer) go_real = 0;
++    }
++    if(go_real) {
+         LOAD_GLES(glBufferData);
+         LOAD_GLES(glBindBuffer);
+         bindBuffer(buff->type, buff->real_buffer);
+diff --git a/src/gl/fpe.c b/src/gl/fpe.c
+index a3d0d27..48461d2 100644
+--- a/src/gl/fpe.c
++++ b/src/gl/fpe.c
+@@ -160,6 +160,17 @@ void APIENTRY_GL4ES fpe_ReleventState_DefaultVertex(fpe_state_t *dest, fpe_state
+ 
+ void APIENTRY_GL4ES fpe_ReleventState(fpe_state_t *dest, fpe_state_t *src, int fixed)
+ {
++    if(!fixed) {
++        // GLSL program: the custom version only depends on these. The rest was making a useless copy of every program.
++        memset(dest, 0, sizeof(fpe_state_t));
++        dest->plane = src->plane;
++        dest->alphatest = src->alphatest;
++        dest->alphafunc = src->alphatest ? src->alphafunc : FPE_ALWAYS;
++        if(dest->alphafunc == FPE_ALWAYS)
++            dest->alphatest = 0;
++        dest->blend_enable = src->blend_enable;
++        return;
++    }
+     // filter out some non relevant state (like texture stuff if texture is disabled)
+     memcpy(dest, src, sizeof(fpe_state_t));
+     // alpha test
+@@ -1137,10 +1148,12 @@ void realize_glenv(int ispoint, int first, int count, GLenum type, const void* i
+         glstate->fpe_bound_changed = 0;
+     }
+     // activate program if needed
+-    if(gl4es_glIsProgram(glstate->glsl->program)) {
++    if(glstate->glsl->program && glstate->glsl->glprogram) {
+         // but first, check if some fixedpipeline state (like GL_ALPHA_TEST) need to alter the original program
+         fpe_state_t state;
+-        fpe_ReleventState(&state, glstate->fpe_state, 0);
++        const int custom = glstate->fpe_state->plane || glstate->fpe_state->alphatest || glstate->fpe_state->blend_enable;
++        if(custom)
++            fpe_ReleventState(&state, glstate->fpe_state, 0);
+         GLuint program = glstate->glsl->program;
+         program_t *glprogram = glstate->glsl->glprogram;
+         if(glprogram->default_vertex) {
+@@ -1150,7 +1163,7 @@ void realize_glenv(int ispoint, int first, int count, GLenum type, const void* i
+                 glprogram->fpe_cache = fpe_NewCache();
+             glprogram = fpe_CustomShader_DefaultVertex(glprogram, &vertex_state);    // fetch from cache if exist or create it
+             program = glprogram->id;
+-        } else if(!fpe_IsEmpty(&state))
++        } else if(custom && !fpe_IsEmpty(&state))
+         {
+             // need to create a new program for that...
+             DBG(printf("GLSL program %d need customization => ", program);)
+@@ -1164,7 +1177,7 @@ void realize_glenv(int ispoint, int first, int count, GLenum type, const void* i
+         {
+             glstate->gleshard->program = program;
+             glstate->gleshard->glprogram = glprogram;
+-            if (gl4es_glIsProgram(glstate->gleshard->program)) {
++            {
+               gles_glUseProgram(glstate->gleshard->program);
+               DBG(printf("Use GLSL program %d\n", glstate->gleshard->program);)
+             }
+diff --git a/src/gl/framebuffers.c b/src/gl/framebuffers.c
+index b0f0299..671fc3f 100644
+--- a/src/gl/framebuffers.c
++++ b/src/gl/framebuffers.c
+@@ -599,7 +599,7 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
+             //check if texture needs to be re-created as true depth texture
+             if(tex && !(tex->format==GL_DEPTH_COMPONENT || tex->format==GL_DEPTH_STENCIL)) {
+                 tex->format = GL_DEPTH_COMPONENT;
+-                if(tex->type!=GL_UNSIGNED_INT && tex->type!=GL_UNSIGNED_SHORT && tex->type!=GL_FLOAT) tex->type = (hardext.depth24)?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
++                if(tex->type!=GL_UNSIGNED_INT && tex->type!=GL_UNSIGNED_SHORT && tex->type!=GL_FLOAT) tex->type = (hardext.depth24 || hardext.depth32)?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
+                 tex->fpe_format = FPE_TEX_DEPTH;
+                 realize_textures(0);
+                 int oldactive = glstate->texture.active;
+@@ -622,7 +622,7 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
+             if(tex && !tex->renderdepth) {
+                 gl4es_glGenRenderbuffers(1, &tex->renderdepth);
+                 gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
+-                gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, twidth, theight);
++                gl4es_glRenderbufferStorage(GL_RENDERBUFFER, (hardext.depth32)?GL_DEPTH_COMPONENT32:GL_DEPTH_COMPONENT16, twidth, theight);
+                 gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+             }
+             gl4es_glFramebufferRenderbuffer(ntarget, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, tex?tex->renderdepth:0);
+@@ -739,7 +739,7 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
+                 //check if texture needs to be re-created ad true depth texture
+                 if(tex && tex->format!=GL_DEPTH_COMPONENT) {
+                     tex->format = GL_DEPTH_COMPONENT;
+-                    if(tex->type!=GL_UNSIGNED_INT && tex->type!=GL_UNSIGNED_SHORT && tex->type!=GL_FLOAT) tex->type = (hardext.depth24)?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
++                    if(tex->type!=GL_UNSIGNED_INT && tex->type!=GL_UNSIGNED_SHORT && tex->type!=GL_FLOAT) tex->type = (hardext.depth24 || hardext.depth32)?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
+                     tex->fpe_format = FPE_TEX_DEPTH;
+                     int oldactive = glstate->texture.active;
+                     if(oldactive) gles_glActiveTexture(GL_TEXTURE0);
+@@ -760,7 +760,7 @@ void APIENTRY_GL4ES gl4es_glFramebufferTexture2D(GLenum target, GLenum attachmen
+                 if(tex && !tex->renderdepth) {
+                     gl4es_glGenRenderbuffers(1, &tex->renderdepth);
+                     gl4es_glBindRenderbuffer(GL_RENDERBUFFER, tex->renderdepth);
+-                    gl4es_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, twidth, theight);
++                    gl4es_glRenderbufferStorage(GL_RENDERBUFFER, (hardext.depth32)?GL_DEPTH_COMPONENT32:GL_DEPTH_COMPONENT16, twidth, theight);
+                     gl4es_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+                 }
+                 gl4es_glFramebufferRenderbuffer(ntarget, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, tex?tex->renderdepth:0);
+@@ -988,15 +988,17 @@ void APIENTRY_GL4ES gl4es_glRenderbufferStorage(GLenum target, GLenum internalfo
+         internalformat = GL_DEPTH24_STENCIL8;
+     // in that case, create first a STENCIL one then a DEPTH one....
+     if ((internalformat == GL_DEPTH24_STENCIL8 && (hardext.depthstencil==0 || ((hardext.vendor&VEND_IMGTEC)==VEND_IMGTEC)))) {
+-        internalformat = (hardext.depth24)?GL_DEPTH_COMPONENT24:GL_DEPTH_COMPONENT16;
++        internalformat = (hardext.depth24)?GL_DEPTH_COMPONENT24:((hardext.depth32)?GL_DEPTH_COMPONENT32:GL_DEPTH_COMPONENT16);
+         // create a stencil buffer if needed
+         if(!rend->secondarybuffer) {
+             gles_glGenRenderbuffers(1, &rend->secondarybuffer);
+         }
+         use_secondarybuffer = 1;
+     }
+-    else if (internalformat == GL_DEPTH_COMPONENT || internalformat == GL_DEPTH_COMPONENT32)    // Not much is supported on GLES...
+-        internalformat = GL_DEPTH_COMPONENT16;
++    else if (internalformat == GL_DEPTH_COMPONENT || internalformat == GL_DEPTH_COMPONENT32 || internalformat == GL_DEPTH_COMPONENT24)    // Not much is supported on GLES...
++        internalformat = (hardext.depth32)?GL_DEPTH_COMPONENT32:((hardext.depth24 && internalformat != GL_DEPTH_COMPONENT)?GL_DEPTH_COMPONENT24:GL_DEPTH_COMPONENT16);
++    else if (internalformat == GL_RGB)
++        internalformat = (hardext.rgba8)?GL_RGB8:GL_RGB565_OES;
+     else if (internalformat == GL_RGB8 && hardext.rgba8==0)
+         internalformat = GL_RGB565_OES;
+     else if (internalformat == GL_RGBA8 && hardext.rgba8==0)
+@@ -1098,6 +1100,11 @@ void APIENTRY_GL4ES gl4es_glGenerateMipmap(GLenum target) {
+         }
+     }
+ 
++    if(bound->native_dxt) {
++        // GLES no genera mipmaps de texturas comprimidas: queda con filtro lineal
++        noerrorShim();
++        return;
++    }
+     errorGL();
+     if(globals4es.automipmap != 3) {
+         gles_glGenerateMipmap(rtarget);
+diff --git a/src/gl/gl4es.h b/src/gl/gl4es.h
+index 0e20d34..dedd74a 100644
+--- a/src/gl/gl4es.h
++++ b/src/gl/gl4es.h
+@@ -107,7 +107,13 @@ static inline void errorGL() {	// next glGetError will be from GL
+     else if(glstate->type_error==2)
+         glstate->type_error = 1;    // will need to read glGetError...
+ }
+-static inline void errorShim(GLenum error) {	// next glGetError will be "error" from gl4es
++#if !defined(__PS4__)
++extern void emu_malo(unsigned) __attribute__((weak)); // solo pruebas en PC
++#endif
++static inline void errorShim(GLenum error) {
++#if !defined(__PS4__)
++    if(error && emu_malo) emu_malo(error);
++#endif	// next glGetError will be "error" from gl4es
+     if(glstate->type_error && glstate->shim_error==GL_NO_ERROR)
+ 	    glstate->type_error = 1;
+     if(glstate->shim_error == GL_NO_ERROR)
+diff --git a/src/gl/program.c b/src/gl/program.c
+index 2eaeb02..dc6fd5c 100644
+--- a/src/gl/program.c
++++ b/src/gl/program.c
+@@ -504,7 +504,6 @@ static void clear_program(program_t *glprogram)
+         //attribloc->glname must not be freed
+         kh_foreach(glprogram->attribloc, k, m,
+             free(m->name); free(m);
+-            kh_del(attribloclist, glprogram->attribloc, k);
+         )
+         kh_destroy(attribloclist, glprogram->attribloc);
+         khash_t(attribloclist) *attribloc = glprogram->attribloc = kh_init(attribloclist);
+@@ -518,8 +517,9 @@ static void clear_program(program_t *glprogram)
+         khint_t k;
+         kh_foreach(glprogram->uniform, k, m,
+             free(m->name); free(m);
+-            kh_del(uniformlist, glprogram->uniform, k);
+         )
++        // k is the key here, not the slot: kh_del(k) left freed entries behind (and could write out of bounds)
++        kh_clear(uniformlist, glprogram->uniform);
+     }
+     glprogram->cache.size = 0;  // reset cache buffer
+ }
+diff --git a/src/gl/shaderconv.c b/src/gl/shaderconv.c
+index 3d0f46b..875685e 100644
+--- a/src/gl/shaderconv.c
++++ b/src/gl/shaderconv.c
+@@ -6,6 +6,7 @@
+ #include "fpe_shader.h"
+ #include "init.h"
+ #include "preproc.h"
++#include "resolver.h"
+ #include "string_utils.h"
+ #include "shader_hacks.h"
+ #include "logs.h"
+@@ -464,11 +465,14 @@ char* ConvertShader(const char* pEntry, int isVertex, shaderconv_need_t *need)
+     exts.cap = exts.size = 0;
+     exts.ext = NULL;
+     // hacks
+-    char* pHacked = ShaderHacks(pBuffer);
++    char* pResolved = gl4es_resolver(pBuffer);
++    char* pHacked = ShaderHacks(pResolved?pResolved:pBuffer);
+     // preproc first
+     pBuffer = preproc(pHacked, comments, globals4es.shadernogles, &exts, &versionString);
+-    if(pHacked!=pEntry && pHacked!=pBuffer)
++    if(pHacked!=pEntry && pHacked!=pBuffer && pHacked!=pResolved)
+       free(pHacked);
++    if(pResolved && pResolved!=pBuffer)
++      free(pResolved);
+     // now comment all line starting with precision...
+     if(strstr(pBuffer, "\nprecision")) {
+       int sz = strlen(pBuffer);
+@@ -604,6 +608,15 @@ char* ConvertShader(const char* pEntry, int isVertex, shaderconv_need_t *need)
+       const char* GLESUseShaderLod = "#extension GL_EXT_shader_texture_lod : enable\n";
+       Tmp = gl4es_inplace_insert(gl4es_getline(Tmp, 1), GLESUseShaderLod, Tmp, &tmpsize);
+   }
++  {
++    // valid names in GLSL 1.20 that the PS4 compiler keeps for itself
++    static const char* const reserved[] = {"sample", "patch", "filter", "active", "common", "partition", "subroutine", "noperspective", "half", "input", "output"};
++    for (unsigned i=0; i<sizeof(reserved)/sizeof(reserved[0]); ++i)
++      if(gl4es_find_string(Tmp, reserved[i])) {
++        char renamed[32]; sprintf(renamed, "_gl4es_%s", reserved[i]);
++        Tmp = gl4es_inplace_replace(Tmp, &tmpsize, reserved[i], renamed);
++      }
++  }
+   if(!isVertex && (gl4es_find_string(Tmp, "texture2DLod"))) {
+       if(hardext.shaderlod) {
+         Tmp = gl4es_inplace_replace(Tmp, &tmpsize, "texture2DLod", "texture2DLodEXT");
+diff --git a/src/gl/texture.c b/src/gl/texture.c
+index c0d479a..f63740a 100644
+--- a/src/gl/texture.c
++++ b/src/gl/texture.c
+@@ -160,7 +160,7 @@ void internal2format_type(GLenum internalformat, GLenum *format, GLenum *type)
+         case GL_DEPTH_COMPONENT:
+             *format = GL_DEPTH_COMPONENT;
+             if (*type != GL_UNSIGNED_SHORT) {
+-                *type = (hardext.depth24)?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
++                *type = (hardext.depth24 || hardext.depth32)?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
+             }
+             break;
+         case GL_DEPTH_STENCIL:
+@@ -380,7 +380,7 @@ static void *swizzle_texture(GLsizei width, GLsizei height,
+             case GL_DEPTH_COMPONENT32:
+                 if(hardext.depthtex) {
+                     if(dest_type==GL_UNSIGNED_BYTE) {
+-                        dest_type=(*format==GL_DEPTH_COMPONENT32 || *format==GL_DEPTH_COMPONENT24)?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
++                        dest_type=(*type!=GL_UNSIGNED_SHORT && (hardext.depth24 || hardext.depth32))?GL_UNSIGNED_INT:GL_UNSIGNED_SHORT;
+                         convert = 1;
+                     }
+                     *format = dest_format = GL_DEPTH_COMPONENT;
+@@ -1398,6 +1398,7 @@ void APIENTRY_GL4ES gl4es_glTexImage2D(GLenum target, GLint level, GLint interna
+                 bound->adjustxy[1] = (float)height / nheight;
+             }
+             bound->compressed = 0;
++            bound->native_dxt = 0;
+             bound->valid = 1;
+         }
+ 
+diff --git a/src/gl/texture.h b/src/gl/texture.h
+index 33e140a..2ccace7 100644
+--- a/src/gl/texture.h
++++ b/src/gl/texture.h
+@@ -138,6 +138,7 @@ typedef struct {
+     int shrink;
+     GLboolean alpha;
+     GLboolean compressed;
++    int native_dxt; // subida tal cual, sin descomprimir (Piglet lee DXT)
+     GLboolean streamed;
+     int valid;
+ 	int	streamingID;
+diff --git a/src/gl/texture_compressed.c b/src/gl/texture_compressed.c
+index 25d2d74..a3d4033 100644
+--- a/src/gl/texture_compressed.c
++++ b/src/gl/texture_compressed.c
+@@ -164,6 +164,83 @@ GLvoid *uncompressDXTc(GLsizei width, GLsizei height, GLenum format, GLsizei ima
+     return pixels;
+ }
+ 
++// --- DXT nativo (PS4): agregado por MXV9 ---
++static int isNativeDXTc(GLenum f) { return f>=GL_COMPRESSED_RGB_S3TC_DXT1_EXT && f<=GL_COMPRESSED_RGBA_S3TC_DXT5_EXT; }
++static int dxtSize(int w, int h, GLenum f) { return ((w+3)/4)*((h+3)/4)*((f<=GL_COMPRESSED_RGBA_S3TC_DXT1_EXT)?8:16); }
++static uint16_t to565(const int* c) { return ((c[0]>>3)<<11)|((c[1]>>2)<<5)|(c[2]>>3); }
++// Codificador simple; solo se usa para los ultimos mipmaps cuando el archivo no los trae.
++static void encodeDXT(const uint8_t* rgba, int w, int h, GLenum f, uint8_t* out) {
++    for (int by=0; by<h; by+=4) for (int bx=0; bx<w; bx+=4) {
++        int px[16][4], hi=0, lo=0, vh=-1, vl=1<<30, clear=0;
++        for (int i=0; i<16; ++i) {
++            int x=bx+(i&3), y=by+(i>>2); if(x>=w) x=w-1; if(y>=h) y=h-1;
++            const uint8_t* p=rgba+4*(y*w+x); for (int k=0; k<4; ++k) px[i][k]=p[k];
++            int v=p[0]+p[1]+p[2]; if(v>vh) {vh=v; hi=i;} if(v<vl) {vl=v; lo=i;} if(p[3]<128) clear=1;
++        }
++        if (f==GL_COMPRESSED_RGBA_S3TC_DXT3_EXT) {
++            for (int i=0; i<16; i+=2) *out++ = (px[i][3]>>4)|((px[i+1][3]>>4)<<4);
++        } else if (f==GL_COMPRESSED_RGBA_S3TC_DXT5_EXT) {
++            int amx=0, amn=255; for (int i=0; i<16; ++i) { if(px[i][3]>amx) amx=px[i][3]; if(px[i][3]<amn) amn=px[i][3]; }
++            uint64_t bits=0; 
++            if (amx>amn) for (int i=0; i<16; ++i) { int t=((amx-px[i][3])*7+(amx-amn)/2)/(amx-amn); uint64_t c=(t==0)?0:(t==7)?1:t+1; bits|=c<<(3*i); }
++            *out++=amx; *out++=amn; for (int i=0; i<6; ++i) *out++=(bits>>(8*i))&255;
++        }
++        uint16_t a=to565(px[hi]), b=to565(px[lo]); uint32_t bits=0;
++        int punch = (f==GL_COMPRESSED_RGBA_S3TC_DXT1_EXT) && clear;
++        int *A=px[hi], *B=px[lo];
++        if ((!punch && a<b) || (punch && a>b)) { uint16_t t=a; a=b; b=t; int* T=A; A=B; B=T; }
++        int d[3]={B[0]-A[0],B[1]-A[1],B[2]-A[2]}, len=d[0]*d[0]+d[1]*d[1]+d[2]*d[2];
++        for (int i=0; i<16; ++i) {
++            int t = len? ((px[i][0]-A[0])*d[0]+(px[i][1]-A[1])*d[1]+(px[i][2]-A[2])*d[2]) : 0; uint32_t c;
++            if (punch) c = px[i][3]<128 ? 3 : (len && a!=b) ? (4*t<len?0:4*t<3*len?2:1) : 0;
++            else c = (len && a!=b) ? (6*t<len?0:2*t<len?2:6*t<5*len?3:1) : 0;
++            bits |= c<<(2*i);
++        }
++        *out++=a&255; *out++=a>>8; *out++=b&255; *out++=b>>8; for (int i=0; i<4; ++i) *out++=(bits>>(8*i))&255;
++    }
++}
++static int nativeDXT(GLenum rtarget, GLint level, GLenum f, int w, int h, GLint border, GLsizei imageSize, const GLvoid* data, gltexture_t* bound) {
++    LOAD_GLES(glCompressedTexImage2D);
++    LOAD_GLES(glGetError);
++    if (level && !bound->native_dxt) return 0;
++    if (!data || (GLsizei)dxtSize(w, h, f) != imageSize) return 0;
++    if (!level) while (gles_glGetError()!=GL_NO_ERROR) ;
++    gles_glCompressedTexImage2D(rtarget, level, f, w, h, border, imageSize, data);
++    if (!level) {
++        if (gles_glGetError()!=GL_NO_ERROR) { bound->native_dxt=0; return 0; }
++        bound->native_dxt = 1;
++        bound->width = bound->nwidth = w; bound->height = bound->nheight = h;
++        bound->npot = (w&(w-1)) || (h&(h-1));
++        bound->shrink = 0; bound->useratio = 0; bound->adjust = 0; bound->adjustxy[0] = bound->adjustxy[1] = 1.0f;
++        bound->mipmap_auto = 0; bound->mipmap_need = 0; bound->mipmap_done = 0;
++        bound->format = GL_RGBA; bound->type = GL_UNSIGNED_BYTE; bound->fpe_format = FPE_TEX_RGBA;
++        bound->alpha = isDXTcAlpha(f); bound->orig_internal = GL_COMPRESSED_RGBA; bound->inter_format = GL_RGBA; bound->inter_type = GL_UNSIGNED_BYTE;
++        bound->wanted_internal = bound->internalformat = f;
++        bound->compressed = 1; bound->valid = 1; bound->streamed = 0;
++        if (glstate->fpe_state && glstate->fpe_bound_changed < glstate->texture.active+1) glstate->fpe_bound_changed = glstate->texture.active+1;
++    }
++    if (level && level==bound->max_level && (w>1 || h>1)) {
++        // GLES 2 no tiene TEXTURE_MAX_LEVEL: sin la cadena completa la textura saldria negra
++        int nw=(w+3)&~3, nh=(h+3)&~3, sa=0, ca=0, l=level;
++        uint8_t* full=(uint8_t*)uncompressDXTc(nw, nh, f, imageSize, f==GL_COMPRESSED_RGBA_S3TC_DXT1_EXT, &sa, &ca, data);
++        uint8_t* cur=(uint8_t*)malloc(4*w*h);
++        for (int y=0; y<h; ++y) memcpy(cur+4*y*w, full+4*y*nw, 4*w);
++        free(full);
++        uint8_t* enc=(uint8_t*)malloc(imageSize+16);
++        while (w>1 || h>1) {
++            int hw=w>1?w/2:1, hh=h>1?h/2:1, sx=w>1?2:1, sy=h>1?2:1;
++            for (int y=0; y<hh; ++y) for (int x=0; x<hw; ++x) for (int k=0; k<4; ++k)
++                { int t=0; for (int j=0; j<sy; ++j) for (int i=0; i<sx; ++i) t+=cur[4*((y*sy+j)*w+x*sx+i)+k]; enc[0]=t/(sx*sy); cur[4*(y*hw+x)+k]=enc[0]; }
++            w=hw; h=hh; ++l;
++            encodeDXT(cur, w, h, f, enc);
++            gles_glCompressedTexImage2D(rtarget, l, f, w, h, border, dxtSize(w, h, f), enc);
++        }
++        free(enc); free(cur);
++    }
++    if (level && w==1 && h==1) { bound->mipmap_auto = 1; bound->mipmap_done = 1; }
++    return 1;
++}
++
+ void APIENTRY_GL4ES gl4es_glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat,
+                             GLsizei width, GLsizei height, GLint border,
+                             GLsizei imageSize, const GLvoid *data) 
+@@ -205,7 +282,10 @@ void APIENTRY_GL4ES gl4es_glCompressedTexImage2D(GLenum target, GLint level, GLe
+     GLenum format = GL_RGBA;
+     GLenum type = GL_UNSIGNED_BYTE;
+         
+-    if (isDXTc(internalformat)) {
++    if (hardext.dxtc && isNativeDXTc(internalformat) && nativeDXT(rtarget, level, internalformat, width, height, border, imageSize, datab, bound)) {
++        errorGL();
++    } else if (isDXTc(internalformat)) {
++        if(!level) bound->native_dxt = 0;
+         if(level && bound->mipmap_auto==1)
+             return; // nothing to do
+         GLvoid *pixels, *half;
+@@ -365,7 +445,7 @@ void APIENTRY_GL4ES gl4es_glCompressedTexSubImage2D(GLenum target, GLint level,
+     int simpleAlpha = 0;
+     int complexAlpha = 0;
+     int transparent0 = (format==GL_COMPRESSED_RGBA_S3TC_DXT1_EXT || format==GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT)?1:0;
+-    if (isDXTc(format)) {
++    if (isDXTc(format) && !bound->native_dxt) {
+         if(level) {
+             noerrorShim();
+             return;
+diff --git a/src/gl/texture_params.c b/src/gl/texture_params.c
+index b5763c3..092b45d 100644
+--- a/src/gl/texture_params.c
++++ b/src/gl/texture_params.c
+@@ -930,7 +930,7 @@ void realize_textures(int drawing) {
+             else
+                 tex->mipmap_need = (is_mipmap_needed(&tex->sampler) && (hardext.esversion!=1) && !tex->npot)?1:0;
+             if(tex->mipmap_need && !tex->mipmap_done) {
+-                if(!tex->mipmap_auto) {
++                if(!tex->mipmap_auto && !tex->native_dxt && tex->format!=GL_DEPTH_COMPONENT) {
+                     // should check if glGenerateMipmap exist, and fall back to no mipmap if not
+                     LOAD_GLES2_OR_OES(glGenerateMipmap);
+                     gles_glGenerateMipmap(GL_TEXTURE_2D);
+diff --git a/src/gl/uniform.c b/src/gl/uniform.c
+index 98b5614..5353710 100644
+--- a/src/gl/uniform.c
++++ b/src/gl/uniform.c
+@@ -180,10 +180,11 @@ void GoUniformfv(program_t *glprogram, GLint location, int size, int count, cons
+         return;
+     }
+     m = kh_value(glprogram->uniform, k);
+-    if(size != n_uniform(m->type) || !is_uniform_float(m->type) || count>m->size) {
++    if(size != n_uniform(m->type) || !is_uniform_float(m->type)) {
+         errorShim(GL_INVALID_OPERATION);
+         return;
+     }
++    if(count>m->size) count = m->size;
+     // ok, check the value in the cache
+     int rsize = sizeof(GLfloat)*size*count;
+     if (memcmp((char*)glprogram->cache.cache + m->cache_offs, value, rsize)==0) {
+@@ -227,10 +228,11 @@ void GoUniformiv(program_t *glprogram, GLint location, int size, int count, cons
+         return;
+     }
+     m = kh_value(glprogram->uniform, k);
+-    if(size != n_uniform(m->type) || !is_uniform_int(m->type)  || count>m->size) {
++    if(size != n_uniform(m->type) || !is_uniform_int(m->type)) {
+         errorShim(GL_INVALID_OPERATION);
+         return;
+     }
++    if(count>m->size) count = m->size; // un arreglo recortado por el compilador: se ignora lo que sobra, como en OpenGL
+     // ok, check the value in the cache
+     int rsize = sizeof(GLint)*size*count;
+     if (memcmp((char*)glprogram->cache.cache + m->cache_offs, value, rsize)==0) {
+@@ -539,10 +541,11 @@ void GoUniformMatrix2fv(program_t *glprogram, GLint location, GLsizei count, GLb
+         return;
+     }
+     m = kh_value(glprogram->uniform, k);
+-    if(m->type!=GL_FLOAT_MAT2  || count>m->size) {
++    if(m->type!=GL_FLOAT_MAT2) {
+         errorShim(GL_INVALID_OPERATION);
+         return;
+     }
++    if(count>m->size) count = m->size; // un arreglo recortado por el compilador: se ignora lo que sobra, como en OpenGL
+     // transpose if needed
+     GLfloat *v = (GLfloat*)value;
+     GLfloat tmp[4];
+@@ -605,10 +608,11 @@ void GoUniformMatrix3fv(program_t *glprogram, GLint location, GLsizei count, GLb
+         return;
+     }
+     m = kh_value(glprogram->uniform, k);
+-    if(m->type!=GL_FLOAT_MAT3  || count>m->size) {
++    if(m->type!=GL_FLOAT_MAT3) {
+         errorShim(GL_INVALID_OPERATION);
+         return;
+     }
++    if(count>m->size) count = m->size; // un arreglo recortado por el compilador: se ignora lo que sobra, como en OpenGL
+     // transpose if needed
+     GLfloat *v = (GLfloat*)value;
+     GLfloat tmp[9];
+@@ -669,10 +673,11 @@ void GoUniformMatrix4fv(program_t *glprogram, GLint location, GLsizei count, GLb
+         return;
+     }
+     m = kh_value(glprogram->uniform, k);
+-    if(m->type!=GL_FLOAT_MAT4  || count>m->size) {
++    if(m->type!=GL_FLOAT_MAT4) {
+         errorShim(GL_INVALID_OPERATION);
+         return;
+     }
++    if(count>m->size) count = m->size; // un arreglo recortado por el compilador: se ignora lo que sobra, como en OpenGL
+     // transpose if needed
+     GLfloat *v = (GLfloat*)value;
+     GLfloat tmp[16];
+diff --git a/src/glx/hardext.c b/src/glx/hardext.c
+index 702e308..0844a73 100644
+--- a/src/glx/hardext.c
++++ b/src/glx/hardext.c
+@@ -397,6 +397,8 @@ void GetHardwareExtensions(int notest)
+     S("GL_OES_element_index_uint ", elementuint, 1);
+     S("GL_OES_packed_depth_stencil ", depthstencil, 1);
+     S("GL_OES_depth24 ", depth24, 1);
++    S("GL_OES_depth32 ", depth32, 1);
++    S("GL_EXT_texture_compression_s3tc ", dxtc, 1);
+     S("GL_OES_rgb8_rgba8 ", rgba8, 1);
+     S("GL_EXT_multi_draw_arrays ", multidraw, 0);
+     if(!globals4es.nobgra) {
+diff --git a/src/glx/hardext.h b/src/glx/hardext.h
+index b2f31e6..b484f66 100644
+--- a/src/glx/hardext.h
++++ b/src/glx/hardext.h
+@@ -27,6 +27,8 @@ typedef struct _hardext {
+     int fbo;            // GL_OES_framebuffer_object
+     int depthstencil;   // GL_OES_packed_depth_stencil
+     int depth24;        // GL_OES_depth24
++    int depth32;      // GL_OES_depth32
++    int dxtc;         // GL_EXT_texture_compression_s3tc (DXT1, 3 y 5)
+     int rgba8;          // GL_OES_rgb8_rgba8
+     int multidraw;      // GL_EXT_multi_draw_arrays
+     int bgra8888;       // GL_EXT_texture_format_BGRA8888

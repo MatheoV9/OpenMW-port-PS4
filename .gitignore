@@ -1,0 +1,17 @@
+# Nada de esto va al repo: modulos de Sony, archivos del juego y cosas compiladas
+*.sprx
+*.prx
+*.pkg
+*.self
+eboot.bin
+*.elf
+*.oelf
+*.o
+*.a
+*.sb
+shaders.bin
+*.esm
+*.esp
+*.bsa
+*.bik
+*.log

@@ -1,0 +1,130 @@
+ControlsPage: "OpenMW: controles"
+ControlsPageDescription: "Más opciones de los controles del jugador."
+
+MovementSettings: "Movimiento"
+
+alwaysRun: "Correr siempre"
+alwaysRunDescription: |
+    Activado, el personaje corre de fábrica; desactivado, camina.
+    La tecla Shift invierte esta opción mientras se mantiene apretada y Bloq Mayús la invierte mientras está encendida.
+
+toggleSneak: "Agacharse con un toque"
+toggleSneakDescription: |
+    Con un toque el personaje se agacha y con otro se levanta, en lugar de mantener el botón apretado.
+    Es más cómodo si pasás mucho tiempo en sigilo.
+
+smoothControllerMovement: "Movimiento suave con el mando"
+smoothControllerMovementDescription: |
+   Hace que el paso de caminar a correr con la palanca sea menos brusco.
+
+TogglePOV_name: "Cambiar de vista"
+TogglePOV_description: "Cambia entre primera y tercera persona. Mantener apretado para la vista libre."
+
+Zoom3rdPerson_name: "Acercar o alejar"
+Zoom3rdPerson_description: "Acerca o aleja la cámara en tercera persona."
+
+MoveForward_name: "Avanzar"
+MoveForward_description: "Se anula con Retroceder."
+
+MoveBackward_name: "Retroceder"
+MoveBackward_description: "Se anula con Avanzar."
+
+MoveLeft_name: "Ir a la izquierda"
+MoveLeft_description: "Se anula con Ir a la derecha."
+
+MoveRight_name: "Ir a la derecha"
+MoveRight_description: "Se anula con Ir a la izquierda."
+
+Use_name: "Usar"
+Use_description: "Ataca con el arma o lanza un hechizo, según lo que tengas preparado."
+
+Run_name: "Correr"
+Run_description: "Mantener apretado para correr o caminar, según la opción Correr siempre."
+
+AlwaysRun_name: "Correr siempre"
+AlwaysRun_description: "Activa o desactiva Correr siempre."
+
+Jump_name: "Saltar"
+Jump_description: "Salta si estás en el suelo."
+
+AutoMove_name: "Correr solo"
+AutoMove_description: "Avanza sin parar hasta que lo vuelvas a tocar."
+
+Sneak_name: "Agacharse"
+Sneak_description: "Mantener apretado para agacharse, si Agacharse con un toque está desactivado."
+
+ToggleSneak_name: "Agacharse con un toque"
+ToggleSneak_description: "Agacharse o levantarse, si Agacharse con un toque está activado."
+
+ToggleWeapon_name: "Preparar arma"
+ToggleWeapon_description: "Saca o guarda el arma."
+
+ToggleSpell_name: "Preparar magia"
+ToggleSpell_description: "Prepara o deja de preparar la magia."
+
+Inventory_name: "Inventario"
+Inventory_description: "Abre el inventario."
+
+Journal_name: "Diario"
+Journal_description: "Abre el diario."
+
+QuickKeysMenu_name: "Menú rápido"
+QuickKeysMenu_description: "Abre el menú de accesos rápidos."
+
+SmoothMoveForward_name: "Avanzar suave"
+SmoothMoveForward_description: "Avance ajustado para pasar suavemente de caminar a correr."
+
+SmoothMoveBackward_name: "Retroceder suave"
+SmoothMoveBackward_description: "Retroceso ajustado para pasar suavemente de caminar a correr."
+
+SmoothMoveLeft_name: "Izquierda suave"
+SmoothMoveLeft_description: "Movimiento a la izquierda ajustado para pasar suavemente de caminar a correr."
+
+SmoothMoveRight_name: "Derecha suave"
+SmoothMoveRight_description: "Movimiento a la derecha ajustado para pasar suavemente de caminar a correr."
+
+#  Acciones que todavía maneja el motor
+Activate_name: "Activar"
+Activate_description: "Respaldo de input.ACTIONS.Activate: asignarlo todavía no hace nada"
+Console_name: "Consola"
+Console_description: "Respaldo de input.ACTIONS.Console: asignarlo todavía no hace nada"
+CycleSpellLeft_name: "Hechizo anterior"
+CycleSpellLeft_description: "Respaldo de input.ACTIONS.CycleSpellLeft: asignarlo todavía no hace nada"
+CycleSpellRight_name: "Hechizo siguiente"
+CycleSpellRight_description: "Respaldo de input.ACTIONS.CycleSpellRight: asignarlo todavía no hace nada"
+CycleWeaponLeft_name: "Arma anterior"
+CycleWeaponLeft_description: "Respaldo de input.ACTIONS.CycleWeaponLeft: asignarlo todavía no hace nada"
+CycleWeaponRight_name: "Arma siguiente"
+CycleWeaponRight_description: "Respaldo de input.ACTIONS.CycleWeaponRight: asignarlo todavía no hace nada"
+GameMenu_name: "Menú del juego"
+GameMenu_description: "Respaldo de input.ACTIONS.GameMenu: asignarlo todavía no hace nada"
+QuickLoad_name: "Carga rápida"
+QuickLoad_description: "Respaldo de input.ACTIONS.QuickLoad: asignarlo todavía no hace nada"
+QuickSave_name: "Guardado rápido"
+QuickSave_description: "Respaldo de input.ACTIONS.QuickSave: asignarlo todavía no hace nada"
+Screenshot_name: "Captura de pantalla"
+Screenshot_description: "Respaldo de input.ACTIONS.Screenshot: asignarlo todavía no hace nada"
+ToggleDebug_name: "Ventana de depuración"
+ToggleDebug_description: "Respaldo de input.ACTIONS.ToggleDebug: asignarlo todavía no hace nada"
+ToggleHUD_name: "Mostrar u ocultar la interfaz"
+ToggleHUD_description: "Respaldo de input.ACTIONS.ToggleHUD: asignarlo todavía no hace nada"
+TogglePostProcessorHUD_name: "Ventana de posprocesado"
+TogglePostProcessorHUD_description: "Respaldo de input.ACTIONS.TogglePostProcessorHUD: asignarlo todavía no hace nada"
+QuickKey1_name: "Acceso rápido 1"
+QuickKey1_description: "Respaldo de input.ACTIONS.QuickKey1: asignarlo todavía no hace nada"
+QuickKey2_name: "Acceso rápido 2"
+QuickKey2_description: "Respaldo de input.ACTIONS.QuickKey2: asignarlo todavía no hace nada"
+QuickKey3_name: "Acceso rápido 3"
+QuickKey3_description: "Respaldo de input.ACTIONS.QuickKey3: asignarlo todavía no hace nada"
+QuickKey4_name: "Acceso rápido 4"
+QuickKey4_description: "Respaldo de input.ACTIONS.QuickKey4: asignarlo todavía no hace nada"
+QuickKey5_name: "Acceso rápido 5"
+QuickKey5_description: "Respaldo de input.ACTIONS.QuickKey5: asignarlo todavía no hace nada"
+QuickKey6_name: "Acceso rápido 6"
+QuickKey6_description: "Respaldo de input.ACTIONS.QuickKey6: asignarlo todavía no hace nada"
+QuickKey7_name: "Acceso rápido 7"
+QuickKey7_description: "Respaldo de input.ACTIONS.QuickKey7: asignarlo todavía no hace nada"
+QuickKey8_name: "Acceso rápido 8"
+QuickKey8_description: "Respaldo de input.ACTIONS.QuickKey8: asignarlo todavía no hace nada"
+QuickKey9_name: "Acceso rápido 9"
+QuickKey9_description: "Respaldo de input.ACTIONS.QuickKey9: asignarlo todavía no hace nada"

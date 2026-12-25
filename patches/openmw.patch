@@ -1,0 +1,2113 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3fc1b83..fd030fd 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -296,7 +296,6 @@ set(USED_OSG_COMPONENTS
+     )
+ set(USED_OSG_PLUGINS
+     osgdb_bmp
+-    osgdb_dae
+     osgdb_dds
+     osgdb_freetype
+     osgdb_jpeg
+diff --git a/apps/openmw/CMakeLists.txt b/apps/openmw/CMakeLists.txt
+index 17c4e96..56709af 100644
+--- a/apps/openmw/CMakeLists.txt
++++ b/apps/openmw/CMakeLists.txt
+@@ -43,7 +43,7 @@ add_openmw_dir (mwgui
+     itemmodel containeritemmodel inventoryitemmodel sortfilteritemmodel itemview
+     tradeitemmodel companionitemmodel pickpocketitemmodel controllers savegamedialog
+     recharge mode videowidget backgroundimage itemwidget screenfader debugwindow spellmodel spellview
+-    draganddrop timeadvancer jailscreen itemchargeview keyboardnavigation textcolours statswatcher
++    menups4 flechasps4 draganddrop timeadvancer jailscreen itemchargeview keyboardnavigation textcolours statswatcher
+     postprocessorhud settings worlditemmodel itemtransfer controllerbuttonsoverlay inventorytabsoverlay
+     )
+ 
+@@ -150,6 +150,11 @@ if(BUILD_OPENMW)
+             ${APPLE_BUNDLE_RESOURCES}
+             ${OPENMW_RESOURCES}
+             main.cpp
++            ps4main.cpp
++            lanzador.cpp
++            lanzador_datos.cpp
++            lanzador_archivo.cpp
++            ../mwiniimporter/importer.cpp
+         )
+     endif()
+ 
+@@ -274,3 +279,8 @@ endif()
+ if (WIN32 AND BUILD_OPENMW)
+     INSTALL(TARGETS openmw RUNTIME DESTINATION ".")
+ endif()
++
++if (PS4)
++    target_link_libraries(openmw /home/claude/mw/p18/lib/libarchive.a /home/claude/mw/p18/lib/liblzma.a /home/claude/mw/p18/lib/libz.a)
++    target_link_options(openmw PRIVATE /home/claude/mw/rt/heap.o /home/claude/mw/rt/compat.o /home/claude/mw/rt/extra.o /home/claude/mw/rt/weak.o /home/claude/mw/rt/sem.o /home/claude/mw/rt/lock.o /home/claude/mw/rt/attr.o /home/claude/mw/rt/rapido.o --wrap=malloc --wrap=free --wrap=calloc /home/claude/mw/rt/sinuso.o --wrap=pthread_once /home/claude/mw/rt/libcfix.o /home/claude/mw/rt/removeall.o /home/claude/mw/rt/cierre.o --wrap=cpuset_getaffinity --wrap=fcntl --wrap=_ZNSt3__14__fs10filesystem12__remove_allERKNS1_4pathEPNS_10error_codeE --wrap=pthread_create --wrap=pthread_mutexattr_init --wrap=pthread_mutexattr_settype --wrap=pthread_mutexattr_destroy --wrap=pthread_mutex_init)
++endif()
+diff --git a/apps/openmw/engine.cpp b/apps/openmw/engine.cpp
+index 55b8a8f..2694c57 100644
+--- a/apps/openmw/engine.cpp
++++ b/apps/openmw/engine.cpp
+@@ -56,6 +56,7 @@
+ 
+ #include "mwinput/inputmanagerimp.hpp"
+ 
++#include "mwgui/menups4.hpp"
+ #include "mwgui/windowmanagerimp.hpp"
+ 
+ #include "mwlua/luamanagerimp.hpp"
+@@ -1026,6 +1027,9 @@ void OMW::Engine::go()
+     // Start the main rendering loop
+     MWWorld::DateTimeManager& timeManager = *mWorld->getTimeManager();
+     Misc::FrameRateLimiter frameRateLimiter = Misc::makeFrameRateLimiter(mEnvironment.getFrameRateLimit());
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++    float frameRateLimit = mEnvironment.getFrameRateLimit();
++#endif
+     const std::chrono::steady_clock::duration maxSimulationInterval(std::chrono::milliseconds(200));
+     while (!mViewer->done() && !mStateManager->hasQuitRequest())
+     {
+@@ -1066,6 +1070,14 @@ void OMW::Engine::go()
+         }
+ 
+         frameRateLimiter.limit();
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        MWGui::MenuPS4::get().cuadro();
++        if (mEnvironment.getFrameRateLimit() != frameRateLimit)
++        {
++            frameRateLimit = mEnvironment.getFrameRateLimit();
++            frameRateLimiter = Misc::makeFrameRateLimiter(frameRateLimit);
++        }
++#endif
+     }
+ 
+     mLuaWorker->join();
+diff --git a/apps/openmw/main.cpp b/apps/openmw/main.cpp
+index 70e48e0..4da2850 100644
+--- a/apps/openmw/main.cpp
++++ b/apps/openmw/main.cpp
+@@ -1,3 +1,6 @@
++#ifdef MW_HOSTTEST
++#include "lanzador.hpp"
++#endif
+ #include <components/debug/debugging.hpp>
+ #include <components/fallback/fallback.hpp>
+ #include <components/fallback/validate.hpp>
+@@ -61,7 +64,11 @@ bool parseOptions(int argc, char** argv, OMW::Engine& engine, Files::Configurati
+         return false;
+     }
+ 
++    #ifdef __PS4__
++    cfgMgr.processPaths(variables, "/data/openmw");
++#else
+     cfgMgr.processPaths(variables, std::filesystem::current_path());
++#endif
+ 
+     cfgMgr.readConfiguration(variables, desc);
+ 
+@@ -234,12 +241,19 @@ int runApplication(int argc, char* argv[])
+     return 0;
+ }
+ 
+-#ifdef ANDROID
++#if defined(__PS4__)
++int openmwMain(int argc, char** argv)
++#elif defined(ANDROID)
+ extern "C" int SDL_main(int argc, char** argv)
+ #else
+ int main(int argc, char** argv)
+ #endif
+ {
++#ifdef MW_HOSTTEST
++    if (const char* base = std::getenv("LANZADOR"))
++        if (!Lanzador::ejecutar({ base, std::getenv("LANZADOR_APP"), { base } }))
++            return 0;
++#endif
+     return Debug::wrapApplication(&runApplication, argc, argv, "OpenMW");
+ }
+ 
+diff --git a/apps/openmw/mwbase/environment.hpp b/apps/openmw/mwbase/environment.hpp
+index 94f918a..72b5557 100644
+--- a/apps/openmw/mwbase/environment.hpp
++++ b/apps/openmw/mwbase/environment.hpp
+@@ -58,7 +58,7 @@ namespace MWBase
+         LuaManager* mLuaManager = nullptr;
+         Resource::ResourceSystem* mResourceSystem = nullptr;
+         L10n::Manager* mL10nManager = nullptr;
+-        float mFrameRateLimit = 0;
++        mutable float mFrameRateLimit = 0;
+         float mFrameDuration = 0;
+ 
+     public:
+@@ -126,7 +126,7 @@ namespace MWBase
+ 
+         float getFrameRateLimit() const { return mFrameRateLimit; }
+ 
+-        void setFrameRateLimit(float value) { mFrameRateLimit = value; }
++        void setFrameRateLimit(float value) const { mFrameRateLimit = value; }
+ 
+         float getFrameDuration() const { return mFrameDuration; }
+ 
+diff --git a/apps/openmw/mwgui/cursor.cpp b/apps/openmw/mwgui/cursor.cpp
+index b5b7a45..2b9a1a0 100644
+--- a/apps/openmw/mwgui/cursor.cpp
++++ b/apps/openmw/mwgui/cursor.cpp
+@@ -4,6 +4,7 @@
+ #include <MyGUI_InputManager.h>
+ #include <MyGUI_PointerManager.h>
+ #include <MyGUI_RotatingSkin.h>
++#include <MyGUI_TextureUtility.h>
+ 
+ namespace MWGui
+ {
+@@ -44,8 +45,16 @@ namespace MWGui
+ 
+     void ResourceImageSetPointerFix::setImage(MyGUI::ImageBox* image)
+     {
+-        if (mImageSet != nullptr)
+-            image->setItemResourceInfo(mImageSet->getIndexInfo(0, 0));
++        if (mImageSet == nullptr)
++            return;
++#ifdef __PS4__ // el recurso no dice su tamano: con 0x0 se veia un solo punto, transparente
++        const auto info = mImageSet->getIndexInfo(0, 0);
++        const MyGUI::IntSize tam = MyGUI::texture_utility::getTextureSize(std::string(info.texture));
++        image->setImageInfo(info.texture, MyGUI::IntCoord(0, 0, tam.width, tam.height), tam);
++        image->setImageIndex(0);
++#else
++        image->setItemResourceInfo(mImageSet->getIndexInfo(0, 0));
++#endif
+     }
+ 
+     void ResourceImageSetPointerFix::setPosition(MyGUI::ImageBox* image, const MyGUI::IntPoint& point)
+diff --git a/apps/openmw/mwgui/hud.cpp b/apps/openmw/mwgui/hud.cpp
+index e7b0e94..61dbd7a 100644
+--- a/apps/openmw/mwgui/hud.cpp
++++ b/apps/openmw/mwgui/hud.cpp
+@@ -30,6 +30,14 @@
+ #include "spellicons.hpp"
+ #include "worlditemmodel.hpp"
+ 
++#ifdef __PS4__
++extern "C"
++{
++    void PS4_Vibrar(int fuerte, int suave, int ms);
++    void PS4_Luz(int r, int g, int b);
++}
++#endif
++
+ namespace MWGui
+ {
+     HUD::HUD(CustomMarkerCollection& customMarkers, DragAndDrop* dragAndDrop, MWRender::LocalMap* localMapRender)
+@@ -123,6 +131,24 @@ namespace MWGui
+         {
+             mHealth->setProgressRange(std::max(0, modified));
+             mHealth->setProgressPosition(std::max(0, current));
++#ifdef __PS4__
++            // El mando acompana: vibra al perder salud y la luz va de verde a rojo.
++            static int antes = 0, maximoAntes = 0;
++            if (modified > 0)
++            {
++                const float queda = std::clamp(static_cast<float>(current) / static_cast<float>(modified), 0.f, 1.f);
++                if (current < antes && modified == maximoAntes && !MWBase::Environment::get().getWindowManager()->isGuiMode())
++                {
++                    const float golpe = std::min(1.f, 0.35f + 4.f * static_cast<float>(antes - current) / static_cast<float>(modified));
++                    PS4_Vibrar(static_cast<int>(200 * golpe), static_cast<int>(255 * golpe), golpe > 0.7f ? 350 : 180);
++                }
++                const int rojo = static_cast<int>(200 * std::min(1.f, 2.f * (1.f - queda)));
++                const int verde = static_cast<int>(120 * std::min(1.f, 2.f * queda));
++                PS4_Luz(rojo, verde, 0);
++            }
++            antes = current;
++            maximoAntes = modified;
++#endif
+             getWidget(w, "HealthFrame");
+             w->setUserString("Caption_HealthDescription", "#{sHealthDesc}\n" + valStr);
+         }
+diff --git a/apps/openmw/mwgui/loadingscreen.cpp b/apps/openmw/mwgui/loadingscreen.cpp
+index 107a677..6856677 100644
+--- a/apps/openmw/mwgui/loadingscreen.cpp
++++ b/apps/openmw/mwgui/loadingscreen.cpp
+@@ -1,5 +1,7 @@
+ #include "loadingscreen.hpp"
+ 
++#include <osg/FrameBufferObject>
++
+ #include <array>
+ 
+ #include <osgViewer/Viewer>
+@@ -24,6 +26,9 @@
+ #include "../mwbase/inputmanager.hpp"
+ #include "../mwbase/statemanager.hpp"
+ #include "../mwbase/windowmanager.hpp"
++#include "../mwbase/world.hpp"
++
++#include "../mwrender/postprocessor.hpp"
+ 
+ #include "backgroundimage.hpp"
+ 
+@@ -120,6 +125,36 @@ namespace MWGui
+ 
+         void operator()(osg::RenderInfo& renderInfo) const override
+         {
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++            // Reading the screen back takes seconds with Piglet: let the GPU copy the last frame of the scene, once.
++            if (!mOneshot)
++                return;
++            mOneshot = false;
++            osg::State& state = *renderInfo.getState();
++            MWRender::PostProcessor* const pp = MWBase::Environment::get().getWorld()->getPostProcessor();
++            const auto source = pp->getFbo(MWRender::PostProcessor::FBO_Primary, !(state.getFrameStamp()->getFrameNumber() % 2));
++            osg::GLExtensions* const ext = state.get<osg::GLExtensions>();
++            if (source == nullptr || ext == nullptr || !ext->glBlitFramebuffer)
++                return;
++            if (mTexture->getTextureWidth() != pp->renderWidth() || mTexture->getTextureHeight() != pp->renderHeight())
++            {
++                mTexture->setTextureSize(pp->renderWidth(), pp->renderHeight());
++                mTexture->dirtyTextureObject();
++                mTarget = nullptr;
++            }
++            if (mTarget == nullptr)
++            {
++                mTarget = new osg::FrameBufferObject;
++                mTarget->setAttachment(osg::Camera::COLOR_BUFFER0, osg::FrameBufferAttachment(mTexture));
++            }
++            source->apply(state, osg::FrameBufferObject::READ_FRAMEBUFFER);
++            mTarget->apply(state, osg::FrameBufferObject::DRAW_FRAMEBUFFER);
++            ext->glBlitFramebuffer(0, 0, pp->renderWidth(), pp->renderHeight(), 0, 0, pp->renderWidth(),
++                pp->renderHeight(), GL_COLOR_BUFFER_BIT, GL_LINEAR);
++            ext->glBindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
++            state.haveAppliedTextureAttribute(state.getActiveTextureUnit(), osg::StateAttribute::TEXTURE);
++            return;
++#endif
+             const osg::Viewport* viewPort = renderInfo.getCurrentCamera()->getViewport();
+             int w = static_cast<int>(viewPort->width());
+             int h = static_cast<int>(viewPort->height());
+@@ -133,6 +168,7 @@ namespace MWGui
+     private:
+         mutable bool mOneshot;
+         osg::ref_ptr<osg::Texture2D> mTexture;
++        mutable osg::ref_ptr<osg::FrameBufferObject> mTarget;
+     };
+ 
+     class DontComputeBoundCallback : public osg::Node::ComputeBoundingSphereCallback
+@@ -288,7 +324,15 @@ namespace MWGui
+             mTexture = new osg::Texture2D;
+             mTexture->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
+             mTexture->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++            mTexture->setInternalFormat(GL_RGBA);
++            mTexture->setSourceFormat(GL_RGBA);
++            mTexture->setSourceType(GL_UNSIGNED_BYTE);
++            mTexture->setFilter(osg::Texture::MIN_FILTER, osg::Texture::LINEAR);
++            mTexture->setFilter(osg::Texture::MAG_FILTER, osg::Texture::LINEAR);
++#else
+             mTexture->setInternalFormat(GL_RGB);
++#endif
+             mTexture->setResizeNonPowerOfTwoHint(false);
+         }
+ 
+diff --git a/apps/openmw/mwgui/settingswindow.cpp b/apps/openmw/mwgui/settingswindow.cpp
+index 1d407fd..c78ef7d 100644
+--- a/apps/openmw/mwgui/settingswindow.cpp
++++ b/apps/openmw/mwgui/settingswindow.cpp
+@@ -10,6 +10,7 @@
+ #include <MyGUI_ScrollBar.h>
+ #include <MyGUI_ScrollView.h>
+ #include <MyGUI_TabControl.h>
++#include <MyGUI_TabItem.h>
+ #include <MyGUI_UString.h>
+ #include <MyGUI_Window.h>
+ 
+@@ -39,6 +40,7 @@
+ #include "../mwlua/luamanagerimp.hpp"
+ 
+ #include "confirmationdialog.hpp"
++#include "flechasps4.hpp"
+ #include "weightedsearch.hpp"
+ 
+ namespace
+@@ -246,7 +248,11 @@ namespace MWGui
+ 
+     SettingsWindow::SettingsWindow(Files::ConfigurationManager& cfgMgr)
+         : WindowBase("openmw_settings_window.layout")
++#ifdef __PS4__
++        , mKeyboardMode(false)
++#else
+         , mKeyboardMode(true)
++#endif
+         , mCurrentPage(static_cast<size_t>(-1))
+         , mCfgMgr(cfgMgr)
+     {
+@@ -397,10 +403,14 @@ namespace MWGui
+         mWindowBorderButton->setEnabled(
+             windowMode != Settings::WindowMode::Fullscreen && windowMode != Settings::WindowMode::WindowedFullscreen);
+ 
++#ifdef __PS4__
++        mWindowModeHint->setVisible(false);
++#else
+         mWindowModeHint->setVisible(windowMode == Settings::WindowMode::WindowedFullscreen);
++#endif
+ 
+-        mKeyboardSwitch->setStateSelected(true);
+-        mControllerSwitch->setStateSelected(false);
++        mKeyboardSwitch->setStateSelected(mKeyboardMode);
++        mControllerSwitch->setStateSelected(!mKeyboardMode);
+ 
+         mScriptFilter->eventEditTextChange += MyGUI::newDelegate(this, &SettingsWindow::onScriptFilterChange);
+         mScriptList->eventListMouseItemActivate += MyGUI::newDelegate(this, &SettingsWindow::onScriptListSelection);
+@@ -461,6 +471,9 @@ namespace MWGui
+         mControllerButtons.mA = "#{Interface:Select}";
+         mControllerButtons.mB = "#{Interface:OK}";
+         mControllerButtons.mLStick = "#{Interface:Mouse}";
++        mControllerButtons.mDpad = "#{Interface:Move}";
++        mControllerButtons.mL1 = "#{Interface:Prev}";
++        mControllerButtons.mR1 = "#{Interface:Next}";
+     }
+ 
+     void SettingsWindow::onTabChanged(MyGUI::TabControl* /*sender*/, size_t /*index*/)
+@@ -590,6 +603,19 @@ namespace MWGui
+             currentLocales.resize(1);
+ 
+         Settings::general().mPreferredLocales.set(currentLocales);
++
++        // Si no, con una copia en otro idioma los menus seguirian saliendo del ESM y pareceria que no cambio nada.
++        if (langPriority == 0)
++        {
++            const bool delEsm = languageCode == "en";
++            Settings::general().mGmstOverridesL10n.set(delEsm);
++            mGmstOverridesL10n->setCaptionWithReplacing(delEsm ? "#{Interface:On}" : "#{Interface:Off}");
++            if (languageCode != "en" && currentLocales.size() < 2)
++            {
++                currentLocales.push_back("en");
++                Settings::general().mPreferredLocales.set(currentLocales);
++            }
++        }
+     }
+ 
+     void SettingsWindow::onGmstOverridesL10nChanged(MyGUI::Widget*)
+@@ -1111,6 +1137,32 @@ namespace MWGui
+         mControlsBox->setViewOffset(MyGUI::IntPoint(0, 0));
+     }
+ 
++    // L1 y R1 pasan por todas las pestanas, tambien las de adentro (Video tiene varias).
++    void SettingsWindow::cambiarPestana(int sentido)
++    {
++        const auto interna = [&]() -> MyGUI::TabControl* {
++            MyGUI::TabItem* hoja = mSettingsTab->getItemSelected();
++            for (size_t i = 0; hoja && i < hoja->getChildCount(); ++i)
++                if (auto* t = hoja->getChildAt(i)->castType<MyGUI::TabControl>(false))
++                    return t;
++            return nullptr;
++        };
++        if (MyGUI::TabControl* t = interna())
++        {
++            const size_t otra = t->getIndexSelected() + static_cast<size_t>(sentido);
++            if (otra < t->getItemCount())
++            {
++                t->setIndexSelected(otra);
++                FlechasPS4::get().primero();
++                return;
++            }
++        }
++        mSettingsTab->setIndexSelected(wrap(mSettingsTab->getIndexSelected(), mSettingsTab->getItemCount(), sentido));
++        if (MyGUI::TabControl* t = interna())
++            t->setIndexSelected(sentido > 0 ? 0 : t->getItemCount() - 1);
++        FlechasPS4::get().primero();
++    }
++
+     bool SettingsWindow::onControllerButtonEvent(const SDL_ControllerButtonEvent& arg)
+     {
+         if (arg.button == SDL_CONTROLLER_BUTTON_B)
+@@ -1118,19 +1170,9 @@ namespace MWGui
+             onOkButtonClicked(mOkButton);
+             return true;
+         }
+-        else if (arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+-        {
+-            size_t index = mSettingsTab->getIndexSelected();
+-            index = wrap(index, mSettingsTab->getItemCount(), -1);
+-            mSettingsTab->setIndexSelected(index);
+-            MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
+-            return true;
+-        }
+-        else if (arg.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
++        else if (arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || arg.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+         {
+-            size_t index = mSettingsTab->getIndexSelected();
+-            index = wrap(index, mSettingsTab->getItemCount(), 1);
+-            mSettingsTab->setIndexSelected(index);
++            cambiarPestana(arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? -1 : 1);
+             MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
+             return true;
+         }
+diff --git a/apps/openmw/mwgui/settingswindow.hpp b/apps/openmw/mwgui/settingswindow.hpp
+index 60b3e26..f7bcfed 100644
+--- a/apps/openmw/mwgui/settingswindow.hpp
++++ b/apps/openmw/mwgui/settingswindow.hpp
+@@ -30,8 +30,10 @@ namespace MWGui
+         void onResChange(int, int) override;
+ 
+         bool onControllerButtonEvent(const SDL_ControllerButtonEvent& arg) override;
++        MyGUI::Widget* getRaizFlechas() override { return mMainWidget; }
+ 
+     protected:
++        void cambiarPestana(int sentido);
+         MyGUI::TabControl* mSettingsTab;
+         MyGUI::Button* mOkButton;
+ 
+diff --git a/apps/openmw/mwgui/textinput.cpp b/apps/openmw/mwgui/textinput.cpp
+index e98b209..d3f210b 100644
+--- a/apps/openmw/mwgui/textinput.cpp
++++ b/apps/openmw/mwgui/textinput.cpp
+@@ -52,6 +52,10 @@ namespace MWGui
+     void TextInputDialog::onOpen()
+     {
+         WindowModal::onOpen();
++#ifdef __PS4__ // un nombre propuesto, por si el teclado de la consola no abre
++        if (mTextEdit->getCaption().empty())
++            mTextEdit->setCaption("Nerevar");
++#endif
+         // Make sure the edit box has focus
+         MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mTextEdit);
+     }
+diff --git a/apps/openmw/mwgui/windowbase.hpp b/apps/openmw/mwgui/windowbase.hpp
+index feb1d12..c6a8e2f 100644
+--- a/apps/openmw/mwgui/windowbase.hpp
++++ b/apps/openmw/mwgui/windowbase.hpp
+@@ -83,6 +83,8 @@ namespace MWGui
+         virtual ControllerButtons* getControllerButtons() { return &mControllerButtons; }
+         MyGUI::Widget* getControllerScrollWidget() { return mControllerScrollWidget; }
+         bool isGamepadCursorAllowed() { return !mDisableGamepadCursor; }
++        /// PS4: ventana que se recorre con las flechas (FlechasPS4); nulo si se maneja sola.
++        virtual MyGUI::Widget* getRaizFlechas() { return nullptr; }
+         virtual bool onControllerButtonEvent(const SDL_ControllerButtonEvent& arg) { return true; }
+         virtual bool onControllerThumbstickEvent(const SDL_ControllerAxisEvent& arg) { return false; }
+         virtual void setActiveControllerWindow(bool active) { mActiveControllerWindow = active; }
+diff --git a/apps/openmw/mwgui/windowmanagerimp.cpp b/apps/openmw/mwgui/windowmanagerimp.cpp
+index 5c90de5..fa2a076 100644
+--- a/apps/openmw/mwgui/windowmanagerimp.cpp
++++ b/apps/openmw/mwgui/windowmanagerimp.cpp
+@@ -191,7 +191,11 @@ namespace MWGui
+         , mInputBlocker(nullptr)
+         , mHudEnabled(true)
+         , mCursorVisible(true)
++#ifdef __PS4__ // aparece recien al mover la palanca o usar las flechas
++        , mCursorActive(false)
++#else
+         , mCursorActive(true)
++#endif
+         , mPlayerBounty(-1)
+         , mGuiModes()
+         , mGarbageDialogs()
+@@ -1221,11 +1225,17 @@ namespace MWGui
+     void WindowManager::setCursorVisible(bool visible)
+     {
+         mCursorVisible = visible;
++#ifdef __PS4__ // no hay cursor del sistema: lo dibuja MyGUI
++        MyGUI::PointerManager::getInstance().setVisible(getCursorVisible());
++#endif
+     }
+ 
+     void WindowManager::setCursorActive(bool active)
+     {
+         mCursorActive = active;
++#ifdef __PS4__
++        MyGUI::PointerManager::getInstance().setVisible(getCursorVisible());
++#endif
+     }
+ 
+     void WindowManager::onRetrieveTag(const MyGUI::UString& tag, MyGUI::UString& result)
+@@ -1878,8 +1888,9 @@ namespace MWGui
+             LuaUi::WidgetExtension* luaWidget = dynamic_cast<LuaUi::WidgetExtension*>(widget);
+             if (luaWidget)
+                 capturesInput = luaWidget->isTextInput();
+-            else
+-                capturesInput = widget->castType<MyGUI::EditBox>(false);
++            else if (const auto* texto = widget->castType<MyGUI::EditBox>(false))
++                // las listas desplegables y los textos fijos tambien son EditBox, pero ahi no se escribe
++                capturesInput = !texto->getEditStatic() && !texto->getEditReadOnly();
+         }
+ 
+         // The SDL_IsTextInputActive() check helps to avoid duplicate calls in SDL2.
+diff --git a/apps/openmw/mwinput/bindingsmanager.cpp b/apps/openmw/mwinput/bindingsmanager.cpp
+index ac5d9b5..948686e 100644
+--- a/apps/openmw/mwinput/bindingsmanager.cpp
++++ b/apps/openmw/mwinput/bindingsmanager.cpp
+@@ -154,6 +154,15 @@ namespace MWInput
+         {
+             if (mDetectingKeyboard)
+                 return;
++#ifdef __PS4__ // Options queda siempre para el menu: aca sirve para cancelar
++            if (button == SDL_CONTROLLER_BUTTON_START
++                && control != mInputBinder->getChannel(A_GameMenu)->getAttachedControls().front().control)
++            {
++                ics->cancelDetectingBindingState();
++                MWBase::Environment::get().getWindowManager()->notifyInputActionBound();
++                return;
++            }
++#endif
+             clearAllControllerBindings(mInputBinder, control);
+             control->setInitialValue(0.0f);
+             ICS::DetectingBindingListener::joystickButtonBindingDetected(ics, deviceID, control, button, direction);
+@@ -375,7 +384,24 @@ namespace MWInput
+         defaultButtonBindings[A_TogglePOV] = SDL_CONTROLLER_BUTTON_RIGHTSTICK;
+         defaultButtonBindings[A_Inventory] = SDL_CONTROLLER_BUTTON_B;
+         defaultButtonBindings[A_GameMenu] = SDL_CONTROLLER_BUTTON_START;
++#ifdef __PS4__ // el boton PS es de la consola; las flechas estaban libres
++        defaultButtonBindings[A_QuickKeysMenu] = SDL_CONTROLLER_BUTTON_DPAD_UP;
++        defaultButtonBindings[A_QuickSave] = SDL_CONTROLLER_BUTTON_DPAD_DOWN;
++        defaultButtonBindings[A_CycleSpellRight] = SDL_CONTROLLER_BUTTON_DPAD_LEFT;
++        defaultButtonBindings[A_CycleWeaponRight] = SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
++
++        // Options abre siempre el menu: si quedo en otra accion por error, no habria forma de volver a el.
++        if (!force && mInputBinder->getChannel(A_GameMenu)->getControlsCount() != 0)
++        {
++            ICS::Control* menu = mInputBinder->getChannel(A_GameMenu)->getAttachedControls().front().control;
++            if (mInputBinder->getJoystickButtonBinding(menu, sFakeDeviceId, ICS::Control::INCREASE)
++                    == ICS_MAX_DEVICE_BUTTONS
++                && mInputBinder->isJoystickButtonBound(sFakeDeviceId, SDL_CONTROLLER_BUTTON_START))
++                mInputBinder->removeJoystickButtonBinding(sFakeDeviceId, SDL_CONTROLLER_BUTTON_START);
++        }
++#else
+         defaultButtonBindings[A_QuickSave] = SDL_CONTROLLER_BUTTON_GUIDE;
++#endif
+ 
+         std::map<int, int> defaultAxisBindings;
+         defaultAxisBindings[A_MoveForwardBackward] = SDL_CONTROLLER_AXIS_LEFTY;
+@@ -553,6 +579,75 @@ namespace MWInput
+             return "#{Interface:None}";
+     }
+ 
++#ifdef __PS4__
++    // Los nombres que se ven en el mando de la consola.
++    static std::string nombreBoton(int boton)
++    {
++        switch (boton)
++        {
++            case SDL_CONTROLLER_BUTTON_A:
++                return "#{OMWEngine:PadCross}";
++            case SDL_CONTROLLER_BUTTON_B:
++                return "#{OMWEngine:PadCircle}";
++            case SDL_CONTROLLER_BUTTON_X:
++                return "#{OMWEngine:PadSquare}";
++            case SDL_CONTROLLER_BUTTON_Y:
++                return "#{OMWEngine:PadTriangle}";
++            case SDL_CONTROLLER_BUTTON_BACK:
++                return "#{OMWEngine:PadTouch}";
++            case SDL_CONTROLLER_BUTTON_START:
++                return "Options";
++            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
++                return "L1";
++            case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
++                return "R1";
++            case SDL_CONTROLLER_BUTTON_LEFTSTICK:
++                return "L3";
++            case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
++                return "R3";
++            case SDL_CONTROLLER_BUTTON_DPAD_UP:
++                return "#{OMWEngine:PadUp}";
++            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
++                return "#{OMWEngine:PadDown}";
++            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
++                return "#{OMWEngine:PadLeft}";
++            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
++                return "#{OMWEngine:PadRight}";
++            default:
++                return SDLUtil::sdlControllerButtonToString(boton);
++        }
++    }
++
++    static std::string nombreEje(int eje)
++    {
++        switch (eje)
++        {
++            case SDL_CONTROLLER_AXIS_LEFTX:
++            case SDL_CONTROLLER_AXIS_LEFTY:
++                return "#{OMWEngine:PadLeftStick}";
++            case SDL_CONTROLLER_AXIS_RIGHTX:
++            case SDL_CONTROLLER_AXIS_RIGHTY:
++                return "#{OMWEngine:PadRightStick}";
++            case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
++                return "L2";
++            case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
++                return "R2";
++            default:
++                return SDLUtil::sdlControllerAxisToString(eje);
++        }
++    }
++#else
++    static std::string nombreBoton(int boton)
++    {
++        return SDLUtil::sdlControllerButtonToString(boton);
++    }
++
++    static std::string nombreEje(int eje)
++    {
++        return SDLUtil::sdlControllerAxisToString(eje);
++    }
++#endif
++
+     std::string BindingsManager::getActionControllerBindingName(int action)
+     {
+         if (mInputBinder->getChannel(action)->getControlsCount() == 0)
+@@ -562,11 +657,11 @@ namespace MWInput
+ 
+         if (mInputBinder->getJoystickAxisBinding(c, sFakeDeviceId, ICS::Control::INCREASE)
+             != ICS::InputControlSystem::UNASSIGNED)
+-            return SDLUtil::sdlControllerAxisToString(
++            return nombreEje(
+                 mInputBinder->getJoystickAxisBinding(c, sFakeDeviceId, ICS::Control::INCREASE));
+         else if (mInputBinder->getJoystickButtonBinding(c, sFakeDeviceId, ICS::Control::INCREASE)
+             != ICS_MAX_DEVICE_BUTTONS)
+-            return SDLUtil::sdlControllerButtonToString(
++            return nombreBoton(
+                 mInputBinder->getJoystickButtonBinding(c, sFakeDeviceId, ICS::Control::INCREASE));
+         else
+             return "#{Interface:None}";
+diff --git a/apps/openmw/mwinput/controllermanager.cpp b/apps/openmw/mwinput/controllermanager.cpp
+index d921376..f7b43fe 100644
+--- a/apps/openmw/mwinput/controllermanager.cpp
++++ b/apps/openmw/mwinput/controllermanager.cpp
+@@ -16,6 +16,8 @@
+ #include "../mwbase/luamanager.hpp"
+ #include "../mwbase/statemanager.hpp"
+ #include "../mwbase/windowmanager.hpp"
++#include "../mwgui/flechasps4.hpp"
++#include "../mwgui/menups4.hpp"
+ #include "../mwgui/windowbase.hpp"
+ 
+ #include "actions.hpp"
+@@ -86,6 +88,21 @@ namespace MWInput
+ 
+     void ControllerManager::update(float dt)
+     {
++        {
++            // Ventanas que se recorren con las flechas: repeticion, marca y primer elemento.
++            MWBase::WindowManager* winMgr = MWBase::Environment::get().getWindowManager();
++            MWGui::WindowBase* arriba
++                = Settings::gui().mControllerMenus && winMgr->isGuiMode() ? winMgr->getActiveControllerWindow() : nullptr;
++            MyGUI::Widget* raiz = arriba && arriba->isVisible() ? arriba->getRaizFlechas() : nullptr;
++            MWGui::FlechasPS4::get().cuadro(dt, raiz, [&](int x, int y) { llevarPuntero(x, y); });
++
++            if (winMgr->isGuiMode())
++                mEsperaMenu = 0.f;
++            if (mEsperaMenu > 0.f && (mEsperaMenu -= dt) <= 0.f && !MyGUI::InputManager::getInstance().isModalAny()
++                && MWBase::Environment::get().getStateManager()->getState() == MWBase::StateManager::State_Running)
++                winMgr->pushGuiMode(MWGui::GM_MainMenu);
++        }
++
+         if (mGuiCursorEnabled && !(mJoystickLastUsed && !mGamepadGuiCursorEnabled))
+         {
+             float xAxis = mBindingsManager->getActionValue(A_MoveLeftRight) * 2.0f - 1.0f;
+@@ -130,6 +147,11 @@ namespace MWInput
+         if (!Settings::input().mEnableController || mBindingsManager->isDetectingBindingState())
+             return;
+ 
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        if (MWGui::MenuPS4::get().boton(arg.button, true))
++            return;
++#endif
++
+         MWBase::Environment::get().getLuaManager()->inputEvent(
+             { MWBase::LuaManager::InputEvent::ControllerPressed, arg.button });
+ 
+@@ -166,18 +188,37 @@ namespace MWInput
+         auto kc = SDLUtil::sdlKeyToMyGUI(SDLK_ESCAPE);
+         mBindingsManager->setPlayerControlsEnabled(!MyGUI::InputManager::getInstance().injectKeyPress(kc, 0));
+ 
++#ifdef __PS4__
++        MWBase::WindowManager* winMgr = MWBase::Environment::get().getWindowManager();
++        const bool enJuego = !winMgr->isGuiMode();
++#endif
+         if (!MWBase::Environment::get().getInputManager()->controlsDisabled())
+             mBindingsManager->controllerButtonPressed(deviceID, arg);
++#ifdef __PS4__
++        // Options abre el menu pase lo que pase con los controles guardados. La accion normal se hace recien en el
++        // cuadro siguiente (pasa por los scripts): se espera un momento y se abre solo si nadie lo abrio.
++        mEsperaMenu = arg.button == SDL_CONTROLLER_BUTTON_START && enJuego && !winMgr->isGuiMode()
++                && !MWBase::Environment::get().getInputManager()->controlsDisabled()
++            ? 0.2f
++            : 0.f;
++#endif
+     }
+ 
+     void ControllerManager::buttonReleased(int deviceID, const SDL_ControllerButtonEvent& arg)
+     {
++        MWGui::FlechasPS4::get().soltar(arg.button);
++
+         if (mBindingsManager->isDetectingBindingState())
+         {
+             mBindingsManager->controllerButtonReleased(deviceID, arg);
+             return;
+         }
+ 
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        if (MWGui::MenuPS4::get().boton(arg.button, false))
++            return;
++#endif
++
+         if (Settings::input().mEnableController)
+         {
+             MWBase::Environment::get().getLuaManager()->inputEvent(
+@@ -223,6 +264,12 @@ namespace MWInput
+             return;
+         }
+ 
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        // Con el menu abierto la palanca no mueve nada, pero volver al centro si se avisa.
++        if (MWGui::MenuPS4::get().abierto() && std::abs(static_cast<int>(arg.value)) > 9000)
++            return;
++#endif
++
+         if (!Settings::input().mEnableController || MWBase::Environment::get().getInputManager()->controlsDisabled())
+             return;
+ 
+@@ -252,6 +299,14 @@ namespace MWInput
+         mBindingsManager->controllerRemoved(arg);
+     }
+ 
++    void ControllerManager::llevarPuntero(int x, int y)
++    {
++        MWBase::WindowManager* winMgr = MWBase::Environment::get().getWindowManager();
++        mMouseManager->llevarPuntero(x, y);
++        winMgr->setCursorVisible(true);
++        winMgr->setCursorActive(true);
++    }
++
+     bool ControllerManager::gamepadToGuiControl(const SDL_ControllerButtonEvent& arg)
+     {
+         MWBase::WindowManager* winMgr = MWBase::Environment::get().getWindowManager();
+@@ -263,6 +318,13 @@ namespace MWInput
+             winMgr->setCursorActive(false);
+ 
+             MWGui::WindowBase* topWin = winMgr->getActiveControllerWindow();
++            if (topWin && topWin->isVisible() && topWin->getRaizFlechas() && !SDL_IsTextInputActive())
++            {
++                winMgr->setCursorActive(treatAsMouse);
++                if (MWGui::FlechasPS4::get().boton(
++                        arg.button, topWin->getRaizFlechas(), [&](int x, int y) { llevarPuntero(x, y); }))
++                    return true;
++            }
+             if (topWin && topWin->isVisible())
+             {
+                 // When the inventory tooltip is visible, we don't actually want the A button to
+diff --git a/apps/openmw/mwinput/controllermanager.hpp b/apps/openmw/mwinput/controllermanager.hpp
+index e5c1a93..e87651c 100644
+--- a/apps/openmw/mwinput/controllermanager.hpp
++++ b/apps/openmw/mwinput/controllermanager.hpp
+@@ -53,6 +53,8 @@ namespace MWInput
+ 
+     private:
+         // Return true if GUI consumes input.
++        float mEsperaMenu = 0.f;
++        void llevarPuntero(int x, int y);
+         bool gamepadToGuiControl(const SDL_ControllerButtonEvent& arg);
+         bool gamepadToGuiControl(const SDL_ControllerAxisEvent& arg);
+ 
+diff --git a/apps/openmw/mwinput/mousemanager.cpp b/apps/openmw/mwinput/mousemanager.cpp
+index 4186b5a..d105285 100644
+--- a/apps/openmw/mwinput/mousemanager.cpp
++++ b/apps/openmw/mwinput/mousemanager.cpp
+@@ -298,4 +298,13 @@ namespace MWInput
+         }
+     }
+ 
++    void MouseManager::llevarPuntero(int x, int y)
++    {
++        mGuiCursorX = static_cast<float>(x);
++        mGuiCursorY = static_cast<float>(y);
++        mLastWarpX = mGuiCursorX;
++        mLastWarpY = mGuiCursorY;
++        injectMouseMove(0.f, 0.f, 0.f);
++        warpMouse();
++    }
+ }
+diff --git a/apps/openmw/mwinput/mousemanager.hpp b/apps/openmw/mwinput/mousemanager.hpp
+index 323703b..97835d1 100644
+--- a/apps/openmw/mwinput/mousemanager.hpp
++++ b/apps/openmw/mwinput/mousemanager.hpp
+@@ -33,6 +33,7 @@ namespace MWInput
+         void injectMouseMove(float xMove, float yMove, float mouseWheelMove);
+         void warpMouse();
+         void warpMouseToWidget(MyGUI::Widget* widget);
++        void llevarPuntero(int x, int y);
+ 
+         void setMouseLookEnabled(bool enabled) { mMouseLookEnabled = enabled; }
+         void setGuiCursorEnabled(bool enabled) { mGuiCursorEnabled = enabled; }
+diff --git a/apps/openmw/mwrender/characterpreview.cpp b/apps/openmw/mwrender/characterpreview.cpp
+index 03ab08d..c7b67a1 100644
+--- a/apps/openmw/mwrender/characterpreview.cpp
++++ b/apps/openmw/mwrender/characterpreview.cpp
+@@ -165,7 +165,7 @@ namespace MWRender
+             mGroup->getOrCreateStateSet()->addUniform(new osg::Uniform("projectionMatrix", mPerspectiveMatrix));
+             mViewMatrix = osg::Matrixf::identity();
+             setColorBufferInternalFormat(GL_RGBA);
+-            setDepthBufferInternalFormat(GL_DEPTH24_STENCIL8);
++            setDepthBufferInternalFormat(OPENMW_SCENE_DEPTH_FORMAT);
+         }
+ 
+         void setDefaults(osg::Camera* camera) override
+diff --git a/apps/openmw/mwrender/distortion.cpp b/apps/openmw/mwrender/distortion.cpp
+index 3466df8..4232d70 100644
+--- a/apps/openmw/mwrender/distortion.cpp
++++ b/apps/openmw/mwrender/distortion.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include <osg/FrameBufferObject>
+ 
++#include <components/settings/values.hpp>
++
+ #include "postprocessor.hpp"
+ 
+ namespace MWRender
+@@ -9,6 +11,11 @@ namespace MWRender
+     void DistortionCallback::drawImplementation(
+         osgUtil::RenderBin* bin, osg::RenderInfo& renderInfo, osgUtil::RenderLeaf*& previous)
+     {
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        // Only visible with post-processing: otherwise save the framebuffer switch.
++        if (!Settings::postProcessing().mEnabled)
++            return;
++#endif
+         osg::State* state = renderInfo.getState();
+         unsigned frameId = state->getFrameStamp()->getFrameNumber() % 2;
+ 
+diff --git a/apps/openmw/mwrender/localmap.cpp b/apps/openmw/mwrender/localmap.cpp
+index 39d0880..f6be9c0 100644
+--- a/apps/openmw/mwrender/localmap.cpp
++++ b/apps/openmw/mwrender/localmap.cpp
+@@ -701,7 +701,7 @@ namespace MWRender
+         mViewMatrix.makeLookAt(osg::Vec3d(x, y, zmax + 5), osg::Vec3d(x, y, zmin), upVector);
+ 
+         setUpdateCallback(new CameraLocalUpdateCallback);
+-        setDepthBufferInternalFormat(GL_DEPTH24_STENCIL8);
++        setDepthBufferInternalFormat(OPENMW_SCENE_DEPTH_FORMAT);
+     }
+ 
+     void LocalMapRenderToTexture::setDefaults(osg::Camera* camera)
+diff --git a/apps/openmw/mwrender/pingpongcanvas.cpp b/apps/openmw/mwrender/pingpongcanvas.cpp
+index a289272..c08f23a 100644
+--- a/apps/openmw/mwrender/pingpongcanvas.cpp
++++ b/apps/openmw/mwrender/pingpongcanvas.cpp
+@@ -147,7 +147,7 @@ namespace MWRender
+ 
+             mLuminanceCalculator->dirty(mTextureScene->getTextureWidth(), mTextureScene->getTextureHeight());
+ 
+-            if (Stereo::getStereo())
++            if (Stereo::getStereo() || PostProcessor::getRenderScale() != 1.f)
+                 mRenderViewport
+                     = new osg::Viewport(0, 0, mTextureScene->getTextureWidth(), mTextureScene->getTextureHeight());
+             else
+diff --git a/apps/openmw/mwrender/pingpongcull.cpp b/apps/openmw/mwrender/pingpongcull.cpp
+index 03653f2..d767cea 100644
+--- a/apps/openmw/mwrender/pingpongcull.cpp
++++ b/apps/openmw/mwrender/pingpongcull.cpp
+@@ -18,7 +18,7 @@ namespace MWRender
+         : mViewportStateset(nullptr)
+         , mPostProcessor(pp)
+     {
+-        if (Stereo::getStereo())
++        if (Stereo::getStereo() || PostProcessor::getRenderScale() != 1.f)
+         {
+             mViewportStateset = new osg::StateSet();
+             mViewport = new osg::Viewport;
+diff --git a/apps/openmw/mwrender/postprocessor.cpp b/apps/openmw/mwrender/postprocessor.cpp
+index 1787163..56c9f5c 100644
+--- a/apps/openmw/mwrender/postprocessor.cpp
++++ b/apps/openmw/mwrender/postprocessor.cpp
+@@ -2,7 +2,9 @@
+ 
+ #include <SDL_opengl_glext.h>
+ #include <algorithm>
++#include <atomic>
+ #include <chrono>
++#include <cstdlib>
+ #include <thread>
+ 
+ #include <osg/Texture1D>
+@@ -195,7 +197,7 @@ namespace MWRender
+         if (!ext->glDisablei && ext->glDisableIndexedEXT)
+             ext->glDisablei = ext->glDisableIndexedEXT;
+ 
+-#ifdef ANDROID
++#if defined(ANDROID) || defined(__PS4__) || defined(MW_HOSTTEST)
+         ext->glDisablei = nullptr;
+ #endif
+ 
+@@ -299,7 +301,11 @@ namespace MWRender
+         mCanvases[frameId]->setCalculateAvgLum(mHDR);
+ 
+         mCanvases[frameId]->setTextureScene(getTexture(Tex_Scene, frameId));
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        mCanvases[frameId]->setTextureDepth(getTexture(Tex_Depth, frameId));
++#else
+         mCanvases[frameId]->setTextureDepth(getTexture(Tex_OpaqueDepth, frameId));
++#endif
+         mCanvases[frameId]->setTextureDistortion(getTexture(Tex_Distortion, frameId));
+ 
+         mTransparentDepthPostPass->mFbo[frameId] = mFbos[frameId][FBO_Primary];
+@@ -311,8 +317,12 @@ namespace MWRender
+ 
+         size_t frame = cv->getTraversalNumber();
+ 
+-        mStateUpdater->setResolution(osg::Vec2f(
+-            static_cast<float>(cv->getViewport()->width()), static_cast<float>(cv->getViewport()->height())));
++        if (getRenderScale() != 1.f)
++            mStateUpdater->setResolution(
++                osg::Vec2f(static_cast<float>(renderWidth()), static_cast<float>(renderHeight())));
++        else
++            mStateUpdater->setResolution(osg::Vec2f(
++                static_cast<float>(cv->getViewport()->width()), static_cast<float>(cv->getViewport()->height())));
+ 
+         // per-frame data
+         if (frame != mLastFrameNumber)
+@@ -472,13 +482,19 @@ namespace MWRender
+         textures[Tex_Distortion]->dirtyTextureObject();
+ 
+         auto setupDepth = [](osg::Texture* tex) {
+-            tex->setSourceFormat(GL_DEPTH_STENCIL_EXT);
++            tex->setSourceFormat(SceneUtil::AutoDepth::depthSourceFormat());
+             tex->setSourceType(SceneUtil::AutoDepth::depthSourceType());
+             tex->setInternalFormat(SceneUtil::AutoDepth::depthInternalFormat());
+         };
+ 
+         setupDepth(textures[Tex_Depth]);
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        // holds the depth packed in RGBA8, see TransparentDepthBinCallback::copyDepth
++        textures[Tex_OpaqueDepth]->setFilter(osg::Texture2D::MIN_FILTER, osg::Texture::NEAREST);
++        textures[Tex_OpaqueDepth]->setFilter(osg::Texture2D::MAG_FILTER, osg::Texture::NEAREST);
++#else
+         setupDepth(textures[Tex_OpaqueDepth]);
++#endif
+         textures[Tex_OpaqueDepth]->setName("opaqueTexMap");
+ 
+         auto& fbos = mFbos[frameId];
+@@ -534,7 +550,11 @@ namespace MWRender
+         }
+ 
+         fbos[FBO_OpaqueDepth] = new osg::FrameBufferObject;
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        fbos[FBO_OpaqueDepth]->setAttachment(osg::FrameBufferObject::BufferComponent::COLOR_BUFFER0,
++#else
+         fbos[FBO_OpaqueDepth]->setAttachment(osg::FrameBufferObject::BufferComponent::PACKED_DEPTH_STENCIL_BUFFER,
++#endif
+             Stereo::createMultiviewCompatibleAttachment(textures[Tex_OpaqueDepth]));
+ 
+         fbos[FBO_Distortion] = new osg::FrameBufferObject;
+@@ -859,18 +879,47 @@ namespace MWRender
+             dirtyTechniques();
+     }
+ 
++    namespace
++    {
++        // The 3D scene can be drawn smaller than the window and stretched at the end; the interface stays sharp.
++        std::atomic<float>& renderScale()
++        {
++            static std::atomic<float> scale = [] {
++                const char* value = std::getenv("OPENMW_RENDER_SCALE");
++                return value == nullptr ? 1.f : std::clamp(static_cast<float>(std::atof(value)), 0.25f, 1.f);
++            }();
++            return scale;
++        }
++    }
++
++    float PostProcessor::getRenderScale()
++    {
++        return renderScale().load(std::memory_order_relaxed);
++    }
++
++    void PostProcessor::setRenderScale(float scale)
++    {
++        scale = std::clamp(scale, 0.25f, 1.f);
++        if (scale == getRenderScale())
++            return;
++        mViewer->stopThreading();
++        renderScale() = scale;
++        resize();
++        mViewer->startThreading();
++    }
++
+     int PostProcessor::renderWidth() const
+     {
+         if (Stereo::getStereo())
+             return Stereo::Manager::instance().eyeResolution().x();
+-        return mWidth;
++        return std::max(2, static_cast<int>(mWidth * getRenderScale() + 0.5f));
+     }
+ 
+     int PostProcessor::renderHeight() const
+     {
+         if (Stereo::getStereo())
+             return Stereo::Manager::instance().eyeResolution().y();
+-        return mHeight;
++        return std::max(2, static_cast<int>(mHeight * getRenderScale() + 0.5f));
+     }
+ 
+     void PostProcessor::triggerShaderReload()
+diff --git a/apps/openmw/mwrender/postprocessor.hpp b/apps/openmw/mwrender/postprocessor.hpp
+index 962ec92..b60b20f 100644
+--- a/apps/openmw/mwrender/postprocessor.hpp
++++ b/apps/openmw/mwrender/postprocessor.hpp
+@@ -195,6 +195,8 @@ namespace MWRender
+ 
+         void disableDynamicShaders();
+ 
++        static float getRenderScale();
++        void setRenderScale(float scale);
+         int renderWidth() const;
+         int renderHeight() const;
+ 
+diff --git a/apps/openmw/mwrender/renderingmanager.cpp b/apps/openmw/mwrender/renderingmanager.cpp
+index 1bd2c76..79a4422 100644
+--- a/apps/openmw/mwrender/renderingmanager.cpp
++++ b/apps/openmw/mwrender/renderingmanager.cpp
+@@ -1161,7 +1161,9 @@ namespace MWRender
+         }
+         else
+         {
+-            setScreenRes(width, height);
++            const float scale = PostProcessor::getRenderScale();
++            setScreenRes(std::max(2, static_cast<int>(width * scale + 0.5f)),
++                std::max(2, static_cast<int>(height * scale + 0.5f)));
+         }
+ 
+         // Since our fog is not radial yet, we should take FOV in account, otherwise terrain near viewing distance may
+diff --git a/apps/openmw/mwrender/sky.cpp b/apps/openmw/mwrender/sky.cpp
+index b705fb9..625b589 100644
+--- a/apps/openmw/mwrender/sky.cpp
++++ b/apps/openmw/mwrender/sky.cpp
+@@ -210,7 +210,7 @@ namespace
+                 MWRender::shouldAddMSAAIntermediateTarget())
+             , mEarlyRenderBinRoot(earlyRenderBinRoot)
+         {
+-            setDepthBufferInternalFormat(GL_DEPTH24_STENCIL8);
++            setDepthBufferInternalFormat(OPENMW_SCENE_DEPTH_FORMAT);
+         }
+ 
+         void setDefaults(osg::Camera* camera) override
+diff --git a/apps/openmw/mwrender/transparentpass.cpp b/apps/openmw/mwrender/transparentpass.cpp
+index 7dee522..9a0dd0b 100644
+--- a/apps/openmw/mwrender/transparentpass.cpp
++++ b/apps/openmw/mwrender/transparentpass.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include <osg/AlphaFunc>
+ #include <osg/BlendFunc>
++#include <osg/ColorMask>
++#include <osg/Geometry>
+ #include <osg/Material>
+ #include <osg/Texture2D>
+ #include <osg/Texture2DArray>
+@@ -9,6 +11,7 @@
+ #include <osgUtil/RenderStage>
+ 
+ #include <components/sceneutil/depth.hpp>
++#include <components/settings/values.hpp>
+ #include <components/shader/shadermanager.hpp>
+ #include <components/stereo/multiview.hpp>
+ #include <components/stereo/stereomanager.hpp>
+@@ -43,7 +46,46 @@ namespace MWRender
+ 
+         for (unsigned int unit = 1; unit < 8; ++unit)
+             mStateSet->setTextureMode(unit, GL_TEXTURE_2D, modeOff);
++
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        osg::ref_ptr<osg::Vec3Array> vertices = new osg::Vec3Array;
++        vertices->push_back(osg::Vec3f(-1, -1, 0));
++        vertices->push_back(osg::Vec3f(-1, 3, 0));
++        vertices->push_back(osg::Vec3f(3, -1, 0));
++        mCopyTriangle = new osg::Geometry;
++        mCopyTriangle->setUseDisplayList(false);
++        mCopyTriangle->setUseVertexBufferObjects(true);
++        mCopyTriangle->setVertexArray(vertices);
++        mCopyTriangle->addPrimitiveSet(new osg::DrawArrays(osg::PrimitiveSet::TRIANGLES, 0, 3));
++        mCopyStateSet = new osg::StateSet;
++        mCopyStateSet->setAttributeAndModes(shaderManager.getProgram("depthcopy"), modeOn);
++        mCopyStateSet->addUniform(new osg::Uniform("sceneDepth", 0));
++        mCopyStateSet->addUniform(new osg::Uniform("scaling", osg::Vec2f(1, 1)));
++        mCopyStateSet->setMode(GL_DEPTH_TEST, modeOff);
++        mCopyStateSet->setMode(GL_BLEND, modeOff);
++        mCopyStateSet->setMode(GL_CULL_FACE, modeOff);
++        mCopyStateSet->setAttribute(new osg::ColorMask(true, true, true, true), osg::StateAttribute::OVERRIDE);
++#endif
++    }
++
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++    void TransparentDepthBinCallback::copyDepth(
++        osg::RenderInfo& renderInfo, const osg::FrameBufferObject& from, const osg::FrameBufferObject& to)
++    {
++        osg::State& state = *renderInfo.getState();
++        const osg::Texture* depth = from.getAttachment(osg::Camera::PACKED_DEPTH_STENCIL_BUFFER).getTexture();
++        to.apply(state, osg::FrameBufferObject::DRAW_FRAMEBUFFER);
++        state.pushStateSet(mCopyStateSet);
++        state.apply();
++        state.applyTextureAttribute(0, depth);
++        glViewport(0, 0, depth->getTextureWidth(), depth->getTextureHeight());
++        state.haveAppliedAttribute(osg::StateAttribute::VIEWPORT);
++        mCopyTriangle->drawImplementation(renderInfo);
++        state.haveAppliedTextureAttribute(0, osg::StateAttribute::TEXTURE);
++        state.popStateSet();
++        state.apply();
+     }
++#endif
+ 
+     void TransparentDepthBinCallback::drawImplementation(
+         osgUtil::RenderBin* bin, osg::RenderInfo& renderInfo, osgUtil::RenderLeaf*& previous)
+@@ -65,6 +107,21 @@ namespace MWRender
+             && (bin->getStage()->getFrameBufferObject() == fbo || bin->getStage()->getFrameBufferObject() == msaaFbo))
+             validFbo = true;
+ 
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        // OpenGL ES 2 cannot blit depth: draw it into a colour texture, only when something is going to read it.
++        const bool wantsDepth = Settings::shaders().mSoftParticles
++            || (mFbo[frameId] && Settings::postProcessing().mEnabled);
++        if (!validFbo || !wantsDepth)
++        {
++            bin->drawImplementation(renderInfo, previous);
++            return;
++        }
++        copyDepth(renderInfo, *fbo, *opaqueFbo);
++        (msaaFbo ? msaaFbo : fbo)->apply(state, osg::FrameBufferObject::DRAW_FRAMEBUFFER);
++        bin->drawImplementation(renderInfo, previous);
++        return;
++#endif
++
+         if (!validFbo)
+         {
+             bin->drawImplementation(renderInfo, previous);
+diff --git a/apps/openmw/mwrender/transparentpass.hpp b/apps/openmw/mwrender/transparentpass.hpp
+index 9d727cf..3681067 100644
+--- a/apps/openmw/mwrender/transparentpass.hpp
++++ b/apps/openmw/mwrender/transparentpass.hpp
+@@ -5,6 +5,7 @@
+ #include <memory>
+ 
+ #include <osg/FrameBufferObject>
++#include <osg/Geometry>
+ #include <osg/StateSet>
+ 
+ #include <osgUtil/RenderBin>
+@@ -36,6 +37,13 @@ namespace MWRender
+         std::array<std::unique_ptr<Stereo::MultiviewFramebufferResolve>, 2> mMultiviewResolve;
+ 
+     private:
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++        void copyDepth(
++            osg::RenderInfo& renderInfo, const osg::FrameBufferObject& from, const osg::FrameBufferObject& to);
++
++        osg::ref_ptr<osg::StateSet> mCopyStateSet;
++        osg::ref_ptr<osg::Geometry> mCopyTriangle;
++#endif
+         osg::ref_ptr<osg::StateSet> mStateSet;
+         bool mPostPass;
+     };
+diff --git a/apps/openmw/mwrender/water.cpp b/apps/openmw/mwrender/water.cpp
+index f3c767c..1761916 100644
+--- a/apps/openmw/mwrender/water.cpp
++++ b/apps/openmw/mwrender/water.cpp
+@@ -241,7 +241,7 @@ namespace MWRender
+             : RTTNode(rttSize, rttSize, 0, false, 1, StereoAwareness::Aware, shouldAddMSAAIntermediateTarget())
+             , mNodeMask(Refraction::sDefaultCullMask)
+         {
+-            setDepthBufferInternalFormat(GL_DEPTH24_STENCIL8);
++            setDepthBufferInternalFormat(OPENMW_SCENE_DEPTH_FORMAT);
+             mClipCullNode = new ClipCullNode;
+         }
+ 
+@@ -320,7 +320,7 @@ namespace MWRender
+             : RTTNode(rttSize, rttSize, 0, false, 0, StereoAwareness::Aware, shouldAddMSAAIntermediateTarget())
+         {
+             setInterior(isInterior);
+-            setDepthBufferInternalFormat(GL_DEPTH24_STENCIL8);
++            setDepthBufferInternalFormat(OPENMW_SCENE_DEPTH_FORMAT);
+             mClipCullNode = new ClipCullNode;
+         }
+ 
+diff --git a/components/CMakeLists.txt b/components/CMakeLists.txt
+index a2131b8..1214843 100644
+--- a/components/CMakeLists.txt
++++ b/components/CMakeLists.txt
+@@ -128,7 +128,7 @@ add_component_dir (vfs
+     )
+ 
+ add_component_dir (resource
+-    scenemanager keyframemanager imagemanager animblendrulesmanager bulletshapemanager bulletshape niffilemanager objectcache multiobjectcache resourcesystem
++    scenemanager keyframemanager texturasps4 imagemanager animblendrulesmanager bulletshapemanager bulletshape niffilemanager objectcache multiobjectcache resourcesystem
+     resourcemanager stats animation foreachbulletobject errormarker selectionmarker cachestats bgsmfilemanager
+     )
+ 
+diff --git a/components/crashcatcher/crashcatcher.cpp b/components/crashcatcher/crashcatcher.cpp
+index e460f04..570bbab 100644
+--- a/components/crashcatcher/crashcatcher.cpp
++++ b/components/crashcatcher/crashcatcher.cpp
+@@ -1,3 +1,9 @@
++#ifdef __PS4__
++// PS4: de esto se ocupa rt/cierre.c, que ya esta activo desde antes de main.
++#include "crashcatcher.hpp"
++
++void crashCatcherInstall(int, char**, const std::filesystem::path&) {}
++#else
+ #include <algorithm>
+ #include <cstring>
+ #include <filesystem>
+@@ -594,3 +600,5 @@ void crashCatcherInstall(int argc, char** argv, const std::filesystem::path& cra
+     else
+         Log(Debug::Warning) << "Installing crash handler failed";
+ }
++
++#endif // __PS4__
+diff --git a/components/crashcatcher/crashcatcher.hpp b/components/crashcatcher/crashcatcher.hpp
+index 60f749e..903eb1f 100644
+--- a/components/crashcatcher/crashcatcher.hpp
++++ b/components/crashcatcher/crashcatcher.hpp
+@@ -3,7 +3,7 @@
+ 
+ #include <filesystem>
+ 
+-#if (defined(__APPLE__) || (defined(__linux) && !defined(ANDROID)) || (defined(__unix) && !defined(ANDROID))           \
++#if (defined(__PS4__) || defined(__APPLE__) || (defined(__linux) && !defined(ANDROID)) || (defined(__unix) && !defined(ANDROID))           \
+     || defined(__posix))
+ void crashCatcherInstall(int argc, char** argv, const std::filesystem::path& crashLogPath);
+ #else
+diff --git a/components/debug/debugging.cpp b/components/debug/debugging.cpp
+index ff0404f..765efd1 100644
+--- a/components/debug/debugging.cpp
++++ b/components/debug/debugging.cpp
+@@ -488,6 +488,14 @@ namespace Debug
+                 SDL_ShowSimpleMessageBox(0, (std::string(appName) + ": Fatal error").c_str(), e.what(), nullptr);
+ 
+             Log(Debug::Error) << "Fatal error: " << e.what();
++#ifdef __PS4__ // el lanzador lo muestra la proxima vez
++            std::remove("/data/openmw/config/hilos-probando"); // no fue por dibujar en otro hilo
++            if (std::FILE* f = std::fopen("/data/openmw/config/ultimo-error", "w"))
++            {
++                std::fputs(e.what(), f);
++                std::fclose(f);
++            }
++#endif
+ 
+             ret = 1;
+         }
+diff --git a/components/files/fixedpath.hpp b/components/files/fixedpath.hpp
+index 279c5b5..51ee1c6 100644
+--- a/components/files/fixedpath.hpp
++++ b/components/files/fixedpath.hpp
+@@ -5,7 +5,7 @@
+ #include <string>
+ #include <vector>
+ 
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
++#if defined(__PS4__) || defined(__linux__) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
+ #ifndef ANDROID
+ #include <components/files/linuxpath.hpp>
+ namespace Files
+diff --git a/components/files/linuxpath.cpp b/components/files/linuxpath.cpp
+index 8007926..53a9d4f 100644
+--- a/components/files/linuxpath.cpp
++++ b/components/files/linuxpath.cpp
+@@ -1,6 +1,6 @@
+ #include "linuxpath.hpp"
+ 
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
++#if defined(__PS4__) || defined(__linux__) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
+ 
+ #include <array>
+ #include <cstring>
+@@ -13,6 +13,13 @@
+ 
+ namespace
+ {
++#ifdef __PS4__
++    // PS4: todo vive en una carpeta fija de /data; no hay usuarios, HOME ni /proc.
++    std::filesystem::path getUserHome()
++    {
++        return "/data/openmw";
++    }
++#else
+     std::filesystem::path getUserHome()
+     {
+         const char* dir = getenv("HOME");
+@@ -29,6 +36,7 @@ namespace
+         else
+             return dir;
+     }
++#endif
+ 
+     std::filesystem::path getEnv(const std::string& envVariable, const std::filesystem::path& fallback)
+     {
+@@ -56,16 +64,25 @@ namespace Files
+ 
+     std::filesystem::path LinuxPath::getUserConfigPath() const
+     {
++#ifdef __PS4__
++        return "/data/openmw/config";
++#endif
+         return getEnv("XDG_CONFIG_HOME", getUserHome() / ".config") / mName;
+     }
+ 
+     std::filesystem::path LinuxPath::getUserDataPath() const
+     {
++#ifdef __PS4__
++        return "/data/openmw/userdata";
++#endif
+         return getEnv("XDG_DATA_HOME", getUserHome() / ".local/share") / mName;
+     }
+ 
+     std::filesystem::path LinuxPath::getCachePath() const
+     {
++#ifdef __PS4__
++        return "/data/openmw/cache";
++#endif
+         return getEnv("XDG_CACHE_HOME", getUserHome() / ".cache") / mName;
+     }
+ 
+@@ -77,6 +94,9 @@ namespace Files
+ 
+     std::filesystem::path LinuxPath::getLocalPath() const
+     {
++#ifdef __PS4__
++        return "/app0/openmw/"; // configuracion y recursos que vienen en el pkg
++#endif
+         auto localPath = std::filesystem::current_path() / "";
+ 
+         static const std::filesystem::path statusPaths[]
+@@ -104,6 +124,9 @@ namespace Files
+ 
+     std::vector<std::filesystem::path> LinuxPath::getInstallPaths() const
+     {
++#ifdef __PS4__
++        return {};
++#endif
+         std::filesystem::path homePath = getUserHome();
+         if (homePath.empty())
+             return {};
+diff --git a/components/files/linuxpath.hpp b/components/files/linuxpath.hpp
+index 501a463..90b1ce7 100644
+--- a/components/files/linuxpath.hpp
++++ b/components/files/linuxpath.hpp
+@@ -1,7 +1,7 @@
+ #ifndef COMPONENTS_FILES_LINUXPATH_H
+ #define COMPONENTS_FILES_LINUXPATH_H
+ 
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
++#if defined(__PS4__) || defined(__linux__) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__OpenBSD__)
+ 
+ #include <filesystem>
+ #include <vector>
+diff --git a/components/fx/pass.cpp b/components/fx/pass.cpp
+index eceffa1..a3d16f3 100644
+--- a/components/fx/pass.cpp
++++ b/components/fx/pass.cpp
+@@ -1,8 +1,11 @@
+ #include "pass.hpp"
+ 
++#include <cctype>
++#include <regex>
+ #include <sstream>
+ #include <string>
+ #include <unordered_set>
++#include <vector>
+ 
+ #include <osg/BindImageTexture>
+ #include <osg/FrameBufferObject>
+@@ -47,6 +50,107 @@ void main()
+     omw_TexCoord = omw_Position.xy * 0.5 + 0.5;
+ })GLSL";
+ 
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++    // GLSL ES 1.00 only accepts constants when a global variable is initialised, but effects written for the desktop
++    // often do "float time = omw.simulationTime;". Declare the variable there and assign it when main starts.
++    std::string stripComments(const std::string& in)
++    {
++        std::string out;
++        for (std::size_t i = 0; i < in.size(); ++i)
++        {
++            if (in.compare(i, 2, "//") == 0)
++            {
++                while (i < in.size() && in[i] != '\n')
++                    ++i;
++                out += '\n';
++            }
++            else if (in.compare(i, 2, "/*") == 0)
++            {
++                const std::size_t end = in.find("*/", i + 2);
++                out += ' ';
++                if (end == std::string::npos)
++                    break;
++                i = end + 1;
++            }
++            else
++                out += in[i];
++        }
++        return out;
++    }
++
++    std::string hoistGlobals(const std::string& original)
++    {
++        const std::string in = stripComments(original);
++        static const std::regex pattern(
++            R"(^\s*((?:(?:lowp|mediump|highp)\s+)?(?:float|int|bool|[ib]?vec[234]|mat[234]))\s+(\w+\s*=[^=][\s\S]*)$)");
++        static const std::regex mainPattern(R"(void\s+main\s*\(\s*(?:void)?\s*\)\s*\{)");
++        std::string out;
++        std::string names;
++        std::string statement;
++        int braces = 0;
++        int parens = 0;
++        int count = 0;
++        bool lineStart = true;
++        for (std::size_t i = 0; i < in.size(); ++i)
++        {
++            const char c = in[i];
++            if (lineStart && c == '#')
++            {
++                std::size_t end = i;
++                while (end < in.size() && (in[end] != '\n' || (end > 0 && in[end - 1] == '\\')))
++                    ++end;
++                out += statement;
++                statement.clear();
++                out.append(in, i, end - i + 1);
++                i = end;
++                continue;
++            }
++            if (c == '\n')
++                lineStart = true;
++            else if (!std::isspace(static_cast<unsigned char>(c)))
++                lineStart = false;
++            statement += c;
++            braces += c == '{' ? 1 : c == '}' ? -1 : 0;
++            parens += c == '(' || c == '[' ? 1 : c == ')' || c == ']' ? -1 : 0;
++            if (braces != 0 || parens != 0 || (c != ';' && c != '}'))
++                continue;
++            std::smatch match;
++            const std::string body = statement.substr(0, statement.size() - 1);
++            if (c == ';' && std::regex_match(body, match, pattern))
++            {
++                // split "a = 1.0, b = f(2.0, 3.0)" on the outer commas
++                std::vector<std::string> parts(1);
++                int depth = 0;
++                for (const char d : match[2].str())
++                {
++                    depth += d == '(' || d == '[' ? 1 : d == ')' || d == ']' ? -1 : 0;
++                    if (d == ',' && depth == 0)
++                        parts.emplace_back();
++                    else
++                        parts.back() += d == '\n' || d == '\r' ? ' ' : d;
++                }
++                for (const std::string& part : parts)
++                {
++                    const std::size_t equal = part.find('=');
++                    out += "\n" + match[1].str() + " " + part.substr(0, equal) + ";\n";
++                    if (equal == std::string::npos)
++                        continue;
++                    const std::string macro = "OMW_INIT_" + std::to_string(count++);
++                    out += "#define " + macro + " " + part + ";\n";
++                    names += "\n#ifdef " + macro + "\n" + macro + "\n#endif";
++                }
++            }
++            else
++                out += statement;
++            statement.clear();
++        }
++        out += statement;
++        std::smatch match;
++        if (count > 0 && std::regex_search(out, match, mainPattern))
++            out.insert(static_cast<std::size_t>(match.position(0) + match.length(0)), names + "\n");
++        return out;
++    }
++#endif
+ }
+ 
+ namespace Fx
+@@ -300,7 +404,8 @@ float omw_EstimateFogCoverageFromUV(vec2 uv)
+                 header.replace(pos, define.size(), value);
+ 
+         for (const auto& target : mRenderTargets)
+-            header.append("uniform sampler2D " + target + ";");
++            if (!target.empty()) // unused slots: "uniform sampler2D ;" is rejected by strict compilers
++                header.append("uniform sampler2D " + target + ";");
+ 
+         for (auto& uniform : technique.getUniformMap())
+             if (auto glsl = uniform->getGLSL())
+@@ -368,6 +473,11 @@ float omw_EstimateFogCoverageFromUV(vec2 uv)
+             mVertex->setShaderSource(getPassHeader(technique, preamble).append(mVertex->getShaderSource()));
+             mFragment->setShaderSource(getPassHeader(technique, preamble, true).append(mFragment->getShaderSource()));
+ 
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++            mVertex->setShaderSource(hoistGlobals(mVertex->getShaderSource()));
++            mFragment->setShaderSource(hoistGlobals(mFragment->getShaderSource()));
++#endif
++
+             mVertex->setName(mName);
+             mFragment->setName(mName);
+         }
+diff --git a/components/lua_ui/widget.hpp b/components/lua_ui/widget.hpp
+index 881be37..3bfb779 100644
+--- a/components/lua_ui/widget.hpp
++++ b/components/lua_ui/widget.hpp
+@@ -22,6 +22,11 @@ namespace LuaUi
+     class WidgetExtension
+     {
+     public:
++        bool tieneClic() const
++        {
++            return mCallbacks.count("mouseClick") || mCallbacks.count("mousePress") || mCallbacks.count("mouseRelease");
++        }
++
+         using Warnings = std::vector<std::string>;
+         WidgetExtension();
+ 
+diff --git a/components/resource/imagemanager.cpp b/components/resource/imagemanager.cpp
+index 082b3a2..b793be7 100644
+--- a/components/resource/imagemanager.cpp
++++ b/components/resource/imagemanager.cpp
+@@ -1,4 +1,5 @@
+ #include "imagemanager.hpp"
++#include "texturasps4.hpp"
+ 
+ #include <cassert>
+ #include <osgDB/Registry>
+@@ -133,6 +134,15 @@ namespace Resource
+                 stream->seekg(0);
+             }
+ 
++#ifdef __PS4__
++            if (ext == "dds")
++                if (osg::ref_ptr<osg::Image> moderna = leerDdsModerno(*stream))
++                {
++                    moderna->setFileName(std::string(path.value()));
++                    mCache->addEntryToObjectCache(path.value(), moderna);
++                    return moderna;
++                }
++#endif
+             osgDB::ReaderWriter::ReadResult result = reader->readImage(*stream, mOptions);
+             if (!result.success())
+             {
+@@ -145,6 +155,9 @@ namespace Resource
+             osg::ref_ptr<osg::Image> image = result.getImage();
+ 
+             image->setFileName(std::string(path.value()));
++#ifdef __PS4__
++            image = achicar(image);
++#endif
+             if (!checkSupported(image))
+             {
+                 static bool uncompress = (getenv("OPENMW_DECOMPRESS_TEXTURES") != nullptr);
+diff --git a/components/sceneutil/depth.cpp b/components/sceneutil/depth.cpp
+index 93e76a8..94316ad 100644
+--- a/components/sceneutil/depth.cpp
++++ b/components/sceneutil/depth.cpp
+@@ -150,7 +150,7 @@ namespace SceneUtil
+             }
+         }
+ 
+-        requestedFormats.push_back(GL_DEPTH24_STENCIL8);
++        requestedFormats.push_back(OPENMW_SCENE_DEPTH_FORMAT);
+         if (mSupportedFormats.empty())
+         {
+             SceneUtil::AutoDepth::setDepthFormat(requestedFormats.front());
+diff --git a/components/sceneutil/depth.hpp b/components/sceneutil/depth.hpp
+index b9004c4..f16146f 100644
+--- a/components/sceneutil/depth.hpp
++++ b/components/sceneutil/depth.hpp
+@@ -29,6 +29,13 @@
+ #define GL_UNSIGNED_INT_24_8_EXT 0x84FA
+ #endif
+ 
++// Piglet (OpenGL ES 2 on PS4) has no packed depth-stencil nor 24 bit depth, but does offer 32 bit depth.
++#if defined(__PS4__) || defined(MW_HOSTTEST)
++#define OPENMW_SCENE_DEPTH_FORMAT GL_DEPTH_COMPONENT32
++#else
++#define OPENMW_SCENE_DEPTH_FORMAT GL_DEPTH24_STENCIL8
++#endif
++
+ namespace SceneUtil
+ {
+     // Sets camera clear depth to 0 if reversed depth buffer is in use, 1 otherwise.
+diff --git a/components/sceneutil/shadow.cpp b/components/sceneutil/shadow.cpp
+index 0e6abe3..4a667a7 100644
+--- a/components/sceneutil/shadow.cpp
++++ b/components/sceneutil/shadow.cpp
+@@ -172,6 +172,8 @@ namespace SceneUtil
+ 
+         definesWithShadows["limitShadowMapDistance"] = settings.mMaximumShadowMapDistance > 0 ? "1" : "0";
+ 
++        definesWithShadows["shadowMapResolution"] = std::to_string(settings.mShadowMapResolution) + ".0";
++
+         return definesWithShadows;
+     }
+ 
+@@ -193,6 +195,8 @@ namespace SceneUtil
+ 
+         definesWithoutShadows["limitShadowMapDistance"] = "0";
+ 
++        definesWithoutShadows["shadowMapResolution"] = "1024.0";
++
+         return definesWithoutShadows;
+     }
+ 
+diff --git a/components/sdlutil/gl4esinit.cpp b/components/sdlutil/gl4esinit.cpp
+index 13015de..bb3a171 100644
+--- a/components/sdlutil/gl4esinit.cpp
++++ b/components/sdlutil/gl4esinit.cpp
+@@ -22,7 +22,12 @@ extern "C"
+     void openmw_gl4es_init(SDL_Window* window)
+     {
+         gWindow = window;
++#ifdef MW_HOSTTEST
++        extern void* emu_proc(const char*);
++        set_getprocaddress(emu_proc);
++#else
+         set_getprocaddress(SDL_GL_GetProcAddress);
++#endif
+         set_getmainfbsize(openmw_gl4es_GetMainFBSize);
+         initialize_gl4es();
+ 
+diff --git a/extern/osg-ffmpeg-videoplayer/videostate.cpp b/extern/osg-ffmpeg-videoplayer/videostate.cpp
+index 0d9c014..92bf739 100644
+--- a/extern/osg-ffmpeg-videoplayer/videostate.cpp
++++ b/extern/osg-ffmpeg-videoplayer/videostate.cpp
+@@ -299,6 +299,19 @@ void VideoState::video_display(VideoPicture *vp)
+             mTexture->setResizeNonPowerOfTwoHint(false);
+             mTexture->setWrap(osg::Texture::WRAP_S, osg::Texture::REPEAT);
+             mTexture->setWrap(osg::Texture::WRAP_T, osg::Texture::REPEAT);
++            // no mipmaps: they would have to be rebuilt for every single frame
++            mTexture->setFilter(osg::Texture::MIN_FILTER, osg::Texture::LINEAR);
++            mTexture->setFilter(osg::Texture::MAG_FILTER, osg::Texture::LINEAR);
++            mTexture->setUseHardwareMipMapGeneration(false);
++        }
++
++        // update the texture in place instead of creating a new one for every frame
++        if (osg::Image* const current = mTexture->getImage(); current != nullptr && current->s() == this->video_ctx->width
++            && current->t() == this->video_ctx->height)
++        {
++            current->setImage(this->video_ctx->width, this->video_ctx->height, 1, GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE,
++                vp->rgbaFrame->data[0], osg::Image::NO_DELETE);
++            return;
+         }
+ 
+         osg::ref_ptr<osg::Image> image = new osg::Image;
+diff --git a/files/data-mw/CMakeLists.txt b/files/data-mw/CMakeLists.txt
+index 4270554..990c0de 100644
+--- a/files/data-mw/CMakeLists.txt
++++ b/files/data-mw/CMakeLists.txt
+@@ -6,6 +6,7 @@ set(BUILTIN_DATA_MW_FILES
+     # Month names and date formatting
+     l10n/Calendar/de.yaml
+     l10n/Calendar/en.yaml
++    l10n/Calendar/es.yaml
+     l10n/Calendar/gmst.yaml
+     l10n/Calendar/ru.yaml
+     l10n/Calendar/sv.yaml
+diff --git a/files/data/CMakeLists.txt b/files/data/CMakeLists.txt
+index 4b1b9e0..f018a3a 100644
+--- a/files/data/CMakeLists.txt
++++ b/files/data/CMakeLists.txt
+@@ -57,6 +57,7 @@ set(BUILTIN_DATA_FILES
+     # Month names and date formatting
+     l10n/Calendar/de.yaml
+     l10n/Calendar/en.yaml
++    l10n/Calendar/es.yaml
+     l10n/Calendar/ru.yaml
+     l10n/Calendar/sv.yaml
+     l10n/Calendar/pl.yaml
+@@ -64,6 +65,7 @@ set(BUILTIN_DATA_FILES
+     # Generic UI messages that can be reused by mods
+     l10n/Interface/de.yaml
+     l10n/Interface/en.yaml
++    l10n/Interface/es.yaml
+     l10n/Interface/ru.yaml
+     l10n/Interface/sv.yaml
+     l10n/Interface/fr.yaml
+@@ -72,6 +74,7 @@ set(BUILTIN_DATA_FILES
+     # L10n for scripts/omw
+     l10n/OMWCamera/de.yaml
+     l10n/OMWCamera/en.yaml
++    l10n/OMWCamera/es.yaml
+     l10n/OMWCamera/ru.yaml
+     l10n/OMWCamera/sv.yaml
+     l10n/OMWCamera/fr.yaml
+@@ -79,6 +82,7 @@ set(BUILTIN_DATA_FILES
+ 
+     l10n/OMWCombat/de.yaml
+     l10n/OMWCombat/en.yaml
++    l10n/OMWCombat/es.yaml
+     l10n/OMWCombat/fr.yaml
+     l10n/OMWCombat/ru.yaml
+     l10n/OMWCombat/sv.yaml
+@@ -86,6 +90,7 @@ set(BUILTIN_DATA_FILES
+ 
+     l10n/OMWControls/de.yaml
+     l10n/OMWControls/en.yaml
++    l10n/OMWControls/es.yaml
+     l10n/OMWControls/fr.yaml
+     l10n/OMWControls/ru.yaml
+     l10n/OMWControls/sv.yaml
+@@ -94,6 +99,7 @@ set(BUILTIN_DATA_FILES
+     # L10n for OpenMW menus and non-game-specific messages
+     l10n/OMWEngine/de.yaml
+     l10n/OMWEngine/en.yaml
++    l10n/OMWEngine/es.yaml
+     l10n/OMWEngine/ru.yaml
+     l10n/OMWEngine/sv.yaml
+     l10n/OMWEngine/fr.yaml
+@@ -102,6 +108,7 @@ set(BUILTIN_DATA_FILES
+     # L10n for music system
+     l10n/OMWMusic/de.yaml
+     l10n/OMWMusic/en.yaml
++    l10n/OMWMusic/es.yaml
+     l10n/OMWMusic/ru.yaml
+     l10n/OMWMusic/sv.yaml
+     l10n/OMWMusic/fr.yaml
+@@ -110,6 +117,7 @@ set(BUILTIN_DATA_FILES
+     # L10n for post-processing HUD and built-in shaders
+     l10n/OMWShaders/de.yaml
+     l10n/OMWShaders/en.yaml
++    l10n/OMWShaders/es.yaml
+     l10n/OMWShaders/ru.yaml
+     l10n/OMWShaders/sv.yaml
+     l10n/OMWShaders/fr.yaml
+diff --git a/files/data/l10n/OMWEngine/en.yaml b/files/data/l10n/OMWEngine/en.yaml
+index ad531fe..10a48f0 100644
+--- a/files/data/l10n/OMWEngine/en.yaml
++++ b/files/data/l10n/OMWEngine/en.yaml
+@@ -121,7 +121,7 @@ ForcePerPixelLightingTooltip: |-
+     Enabling per-pixel lighting results in visual differences to the original engine as certain lights in Morrowind rely on vertex lighting to look as intended.
+ 
+     Note that groundcover shaders and particle effects ignore this setting.
+-FrameRateHint: "Hint: press F3 to show\nthe current frame rate."
++FrameRateHint: "Hint: press the touchpad to show\nthe current frame rate."
+ GammaCorrection: "Gamma Correction"
+ GammaCorrectionValue: "Gamma Correction ({value, number, ::.00})"
+ GammaDark: "Dark"
+@@ -235,3 +235,17 @@ JournalShowAll: "Show All"
+ LoadingSelectCharacter: "Change Character"
+ RechargeSelect: "Recharge"
+ RepairTool: "Tool"
++
++# PlayStation controller
++
++PadCross: "Cross"
++PadCircle: "Circle"
++PadSquare: "Square"
++PadTriangle: "Triangle"
++PadTouch: "Touchpad"
++PadUp: "D-Pad Up"
++PadDown: "D-Pad Down"
++PadLeft: "D-Pad Left"
++PadRight: "D-Pad Right"
++PadLeftStick: "Left Stick"
++PadRightStick: "Right Stick"
+diff --git a/files/data/mygui/openmw_settings_window.layout b/files/data/mygui/openmw_settings_window.layout
+index 494371c..bc5b689 100644
+--- a/files/data/mygui/openmw_settings_window.layout
++++ b/files/data/mygui/openmw_settings_window.layout
+@@ -277,19 +277,21 @@
+                         <Property key="Caption" value=" #{OMWEngine:Video} "/>
+                         <Widget type="ListBox" skin="MW_List" position="0 4 195 225" align="Left Top" name="ResolutionList"/>
+                         <Widget type="TextBox" skin="NormalText" position="207 4 250 18" align="Left Top">
++                            <Property key="Visible" value="false"/>
+                             <Property key="Caption" value="#{OMWEngine:WindowMode}"/>
+                         </Widget>
+                         <Widget type="HBox" position="207 24 400 24">
++                            <Property key="Visible" value="false"/>
+                             <Widget type="ComboBox" skin="MW_ComboBox" position="0 0 200 24" align="Left Top" name="WindowModeList">
+                                 <Property key="AddItem" value="#{OMWEngine:WindowModeFullscreen}"/>
+                                 <Property key="AddItem" value="#{OMWEngine:WindowModeWindowedFullscreen}"/>
+                                 <Property key="AddItem" value="#{OMWEngine:WindowModeWindowed}"/>
+                             </Widget>
+                         </Widget>
+-                        <Widget type="TextBox" skin="NormalText" position="207 54 250 18" align="Left Top">
++                        <Widget type="TextBox" skin="NormalText" position="207 4 250 18" align="Left Top">
+                             <Property key="Caption" value="#{OMWEngine:VSync}"/>
+                         </Widget>
+-                        <Widget type="HBox" position="207 74 400 28">
++                        <Widget type="HBox" position="207 24 400 28">
+                             <Widget type="ComboBox" skin="MW_ComboBox" position="0 0 200 24" align="Left Top" name="VSyncModeList">
+                                 <Property key="AddItem" value="#{Interface:Off}"/>
+                                 <Property key="AddItem" value="#{Interface:On}"/>
+@@ -297,6 +299,7 @@
+                             </Widget>
+                         </Widget>
+                         <Widget type="HBox" position="207 108 300 28">
++                            <Property key="Visible" value="false"/>
+                             <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 24 24" align="Left Top" name="WindowBorderButton">
+                                 <UserString key="SettingCategory" value="Video"/>
+                                 <UserString key="SettingName" value="window border"/>
+@@ -306,7 +309,7 @@
+                                 <Property key="Caption" value="#{OMWEngine:WindowBorder}"/>
+                             </Widget>
+                         </Widget>
+-                        <Widget type="HBox" position="207 142 300 28">
++                        <Widget type="HBox" position="207 58 300 28">
+                             <Widget type="AutoSizedButton" skin="MW_Button" position="0 0 24 24" align="Left Top" name="WindowBorderButton">
+                                 <UserString key="SettingCategory" value="Post Processing"/>
+                                 <UserString key="SettingName" value="enabled"/>
+@@ -320,10 +323,10 @@
+                             </Widget>
+                         </Widget>
+ 
+-                        <Widget type="AutoSizedTextBox" skin="SandText" position="207 174 300 32" align="Left Top">
++                        <Widget type="AutoSizedTextBox" skin="SandText" position="207 94 300 32" align="Left Top">
+                             <Property key="Caption" value="#{OMWEngine:FrameRateHint}"/>
+                         </Widget>
+-                        <Widget type="AutoSizedTextBox" skin="SandText" position="207 216 300 32" align="Left Top" name="WindowModeHint">
++                        <Widget type="AutoSizedTextBox" skin="SandText" position="207 136 300 32" align="Left Top" name="WindowModeHint">
+                             <Property key="Caption" value="#{OMWEngine:WindowModeHint}"/>
+                         </Widget>
+ 
+diff --git a/files/shaders/CMakeLists.txt b/files/shaders/CMakeLists.txt
+index 676ad44..2de236a 100644
+--- a/files/shaders/CMakeLists.txt
++++ b/files/shaders/CMakeLists.txt
+@@ -60,6 +60,8 @@ set(SHADER_FILES
+     compatibility/sky.vert
+     compatibility/sky.frag
+     compatibility/fullscreen_tri.vert
++    compatibility/depthcopy.vert
++    compatibility/depthcopy.frag
+     compatibility/fullscreen_tri.frag
+     compatibility/bs/default.vert
+     compatibility/bs/default.frag
+diff --git a/files/shaders/compatibility/debug.frag b/files/shaders/compatibility/debug.frag
+index a92b406..d4aceb6 100644
+--- a/files/shaders/compatibility/debug.frag
++++ b/files/shaders/compatibility/debug.frag
+@@ -4,7 +4,7 @@
+ 
+ varying vec3 vertexNormal;
+ 
+-uniform bool useAdvancedShader = false;
++uniform bool useAdvancedShader; // sin valor inicial: GLSL ES 1.00 no lo permite, lo fija el motor
+ 
+ void main()
+ {
+diff --git a/files/shaders/compatibility/debug.vert b/files/shaders/compatibility/debug.vert
+index 47d5337..d574030 100644
+--- a/files/shaders/compatibility/debug.vert
++++ b/files/shaders/compatibility/debug.vert
+@@ -6,7 +6,7 @@ uniform vec3 color;
+ uniform vec3 trans;
+ uniform vec3 scale;
+ uniform bool useNormalAsColor;
+-uniform bool useAdvancedShader = false;
++uniform bool useAdvancedShader; // sin valor inicial: GLSL ES 1.00 no lo permite, lo fija el motor
+ 
+ centroid varying vec4 passColor;
+ varying vec3 vertexNormal;
+diff --git a/files/shaders/compatibility/fullscreen_tri.vert b/files/shaders/compatibility/fullscreen_tri.vert
+index 3174384..5be0d3e 100644
+--- a/files/shaders/compatibility/fullscreen_tri.vert
++++ b/files/shaders/compatibility/fullscreen_tri.vert
+@@ -1,6 +1,6 @@
+ #version 120
+ 
+-uniform vec2 scaling = vec2(1.0, 1.0);
++uniform vec2 scaling; // sin valor inicial: GLSL ES 1.00 no lo permite, lo fija el motor
+ 
+ varying vec2 uv;
+ 
+@@ -9,5 +9,5 @@ varying vec2 uv;
+ void main()
+ {
+     gl_Position = vec4(gl_Vertex.xy, 0.0, 1.0);
+-    uv = (gl_Position.xy * 0.5 + 0.5) * scaling;
++    uv = (gl_Position.xy * 0.5 + 0.5) * (scaling == vec2(0.0) ? vec2(1.0) : scaling);
+ }
+diff --git a/files/shaders/compatibility/groundcover.vert b/files/shaders/compatibility/groundcover.vert
+index 8cf53a1..1f9ad1f 100644
+--- a/files/shaders/compatibility/groundcover.vert
++++ b/files/shaders/compatibility/groundcover.vert
+@@ -130,8 +130,8 @@ void main(void)
+     vec3 position = aOffset.xyz;
+     float scale = aOffset.w;
+ 
+-    mat4 rotation = rotation(aRotation);
+-    vec4 displacedVertex = rotation * scale * gl_Vertex;
++    mat4 rotationMatrix = rotation(aRotation); // a variable named like the function is rejected by some compilers
++    vec4 displacedVertex = rotationMatrix * scale * gl_Vertex;
+ 
+     displacedVertex = vec4(displacedVertex.xyz + position, 1.0);
+ 
+@@ -149,10 +149,10 @@ void main(void)
+ 
+     linearDepth = getLinearDepth(gl_Position.z, viewPos.z);
+ 
+-    passNormal = rotation3(rotation) * gl_Normal.xyz;
++    passNormal = rotation3(rotationMatrix) * gl_Normal.xyz;
+     normalToViewMatrix = gl_NormalMatrix;
+ #if @normalMap
+-    normalToViewMatrix *= generateTangentSpace(gl_MultiTexCoord7.xyzw * rotation, passNormal);
++    normalToViewMatrix *= generateTangentSpace(gl_MultiTexCoord7.xyzw * rotationMatrix, passNormal);
+ #endif
+ 
+ #if (!PER_PIXEL_LIGHTING || @shadows_enabled)
+diff --git a/files/shaders/compatibility/shadowcasting.vert b/files/shaders/compatibility/shadowcasting.vert
+index c68bdd5..f075af0 100644
+--- a/files/shaders/compatibility/shadowcasting.vert
++++ b/files/shaders/compatibility/shadowcasting.vert
+@@ -6,8 +6,8 @@ varying float alphaPassthrough;
+ 
+ uniform int colorMode;
+ uniform bool useTreeAnim;
+-uniform bool useDiffuseMapForShadowAlpha = true;
+-uniform bool alphaTestShadows = true;
++uniform bool useDiffuseMapForShadowAlpha; // sin valor inicial: GLSL ES 1.00 no lo permite, lo fija el motor
++uniform bool alphaTestShadows; // sin valor inicial: GLSL ES 1.00 no lo permite, lo fija el motor
+ 
+ void main(void)
+ {
+diff --git a/files/shaders/compatibility/shadows_fragment.glsl b/files/shaders/compatibility/shadows_fragment.glsl
+index 3c7a37a..e894fab 100644
+--- a/files/shaders/compatibility/shadows_fragment.glsl
++++ b/files/shaders/compatibility/shadows_fragment.glsl
+@@ -4,13 +4,28 @@
+     uniform float maximumShadowMapDistance;
+     uniform float shadowFadeStart;
+     @foreach shadow_texture_unit_index @shadow_texture_unit_list
+-        uniform sampler2DShadow shadowTexture@shadow_texture_unit_index;
++        uniform sampler2D shadowTexture@shadow_texture_unit_index;
+         varying vec4 shadowSpaceCoords@shadow_texture_unit_index;
+ 
+ #if @perspectiveShadowMaps
+         varying vec4 shadowRegionCoords@shadow_texture_unit_index;
+ #endif
+     @endforeach
++
++    // OpenGL ES 2.0 (PS4) has no shadow samplers: compare the depth here and blend the four nearest texels.
++    float compareShadowMap(sampler2D map, vec4 coords)
++    {
++        const float size = @shadowMapResolution;
++        vec3 pos = coords.xyz / coords.w;
++        float depth = min(pos.z, 1.0);
++        vec2 texel = pos.xy * size - 0.5;
++        vec2 base = (floor(texel) + 0.5) / size;
++        vec2 f = fract(texel);
++        float d = 1.0 / size;
++        vec4 lit = vec4(step(depth, texture2D(map, base).r), step(depth, texture2D(map, base + vec2(d, 0.0)).r),
++            step(depth, texture2D(map, base + vec2(0.0, d)).r), step(depth, texture2D(map, base + vec2(d, d)).r));
++        return mix(mix(lit.x, lit.y, f.x), mix(lit.z, lit.w, f.x), f.y);
++    }
+ #endif // SHADOWS
+ 
+ float unshadowedLightRatio(float distance)
+@@ -32,7 +47,7 @@ float unshadowedLightRatio(float distance)
+ #endif
+             if (all(lessThan(shadowXYZ.xy, vec2(1.0, 1.0))) && all(greaterThan(shadowXYZ.xy, vec2(0.0, 0.0))))
+             {
+-                shadowing = min(shadow2DProj(shadowTexture@shadow_texture_unit_index, shadowSpaceCoords@shadow_texture_unit_index).r, shadowing);
++                shadowing = min(compareShadowMap(shadowTexture@shadow_texture_unit_index, shadowSpaceCoords@shadow_texture_unit_index), shadowing);
+ 
+                 doneShadows = all(lessThan(shadowXYZ, vec3(0.95, 0.95, 1.0))) && all(greaterThan(shadowXYZ, vec3(0.05, 0.05, 0.0)));
+ #if @perspectiveShadowMaps
+diff --git a/files/shaders/compatibility/water.frag b/files/shaders/compatibility/water.frag
+index 384f507..3cb592c 100644
+--- a/files/shaders/compatibility/water.frag
++++ b/files/shaders/compatibility/water.frag
+@@ -102,7 +102,7 @@ void main(void)
+ 
+     #define waterTimer osg_SimulationTime
+ 
+-    vec3 normal0 = 2.0 * texture2D(normalMap,normalCoords(UV, 0.05, 0.04, waterTimer, -0.015, -0.005, vec3(0.0,0.0,0.0))).rgb - 1.0;
++    vec3 normal0 = 2.0 * texture2D(normalMap,normalCoords(UV, 0.05, 0.04, waterTimer, -0.015, -0.005, vec3(0.0,0.0,1.0))).rgb - 1.0;
+     vec3 normal1 = 2.0 * texture2D(normalMap,normalCoords(UV, 0.1,  0.08, waterTimer,  0.02,   0.015, normal0)).rgb - 1.0;
+     vec3 normal2 = 2.0 * texture2D(normalMap,normalCoords(UV, 0.25, 0.07, waterTimer, -0.04,  -0.03,  normal1)).rgb - 1.0;
+     vec3 normal3 = 2.0 * texture2D(normalMap,normalCoords(UV, 0.5,  0.09, waterTimer,  0.03,   0.04,  normal2)).rgb - 1.0;
+diff --git a/files/shaders/lib/core/fragment.h.glsl b/files/shaders/lib/core/fragment.h.glsl
+index 9b7ef76..598b20e 100644
+--- a/files/shaders/lib/core/fragment.h.glsl
++++ b/files/shaders/lib/core/fragment.h.glsl
+@@ -1,22 +1,54 @@
+ #ifndef OPENMW_FRAGMENT_H_GLSL
+ #define OPENMW_FRAGMENT_H_GLSL
+ 
+-@link "lib/core/fragment.glsl" if !@useOVR_multiview
+-@link "lib/core/fragment_multiview.glsl" if @useOVR_multiview
++// OpenGL ES 2.0 (PS4): only one shader object per stage is allowed, so the
++// functions of lib/core/fragment.glsl live here instead of being linked.
+ 
+-vec4 sampleReflectionMap(vec2 uv);
++uniform sampler2D reflectionMap;
++
++vec4 sampleReflectionMap(vec2 uv)
++{
++    return texture2D(reflectionMap, uv);
++}
+ 
+ #if @waterRefraction
+-vec4 sampleRefractionMap(vec2 uv);
+-float sampleRefractionDepthMap(vec2 uv);
++uniform sampler2D refractionMap;
++uniform sampler2D refractionDepthMap;
++
++vec4 sampleRefractionMap(vec2 uv)
++{
++    return texture2D(refractionMap, uv);
++}
++
++float sampleRefractionDepthMap(vec2 uv)
++{
++    return texture2D(refractionDepthMap, uv).x;
++}
++
+ #endif
+ 
+-vec4 samplerLastShader(vec2 uv);
++uniform sampler2D lastShader;
++
++vec4 samplerLastShader(vec2 uv)
++{
++    return texture2D(lastShader, uv);
++}
+ 
+ #if @skyBlending
+-vec3 sampleSkyColor(vec2 uv);
++uniform sampler2D sky;
++
++vec3 sampleSkyColor(vec2 uv)
++{
++    return texture2D(sky, uv).xyz;
++}
+ #endif
+ 
+-vec4 sampleOpaqueDepthTex(vec2 uv);
++uniform sampler2D opaqueDepthTex;
++
++vec4 sampleOpaqueDepthTex(vec2 uv)
++{
++    // packed by compatibility/depthcopy.frag
++    return vec4(dot(texture2D(opaqueDepthTex, uv), vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)));
++}
+ 
+ #endif  // OPENMW_FRAGMENT_H_GLSL
+diff --git a/files/shaders/lib/core/vertex.h.glsl b/files/shaders/lib/core/vertex.h.glsl
+index 6e22f6d..3ff9b6a 100644
+--- a/files/shaders/lib/core/vertex.h.glsl
++++ b/files/shaders/lib/core/vertex.h.glsl
+@@ -1,6 +1,23 @@
+-@link "lib/core/vertex.glsl" if !@useOVR_multiview
+-@link "lib/core/vertex_multiview.glsl" if @useOVR_multiview
++#ifndef OPENMW_VERTEX_H_GLSL
++#define OPENMW_VERTEX_H_GLSL
+ 
+-vec4 modelToClip(vec4 pos);
+-vec4 modelToView(vec4 pos);
+-vec4 viewToClip(vec4 pos);
++// OpenGL ES 2.0 (PS4): only one shader object per stage is allowed, so the
++// functions of lib/core/vertex.glsl live here instead of being linked.
++uniform mat4 projectionMatrix;
++
++vec4 modelToView(vec4 pos)
++{
++    return gl_ModelViewMatrix * pos;
++}
++
++vec4 modelToClip(vec4 pos)
++{
++    return projectionMatrix * modelToView(pos);
++}
++
++vec4 viewToClip(vec4 pos)
++{
++    return projectionMatrix * pos;
++}
++
++#endif  // OPENMW_VERTEX_H_GLSL

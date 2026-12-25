@@ -1,0 +1,51 @@
+# Ventana de posprocesado
+
+Abovewater: "Fuera del agua"
+ActiveShaders: "Efectos activos"
+Author: "Autor"
+Description: "Descripción"
+InactiveShaders: "Efectos inactivos"
+InExteriors: "Exteriores"
+InInteriors: "Interiores"
+KeyboardControls: |
+    Controles del teclado:
+
+    Shift+Flecha derecha > Activar efecto
+    Shift+Flecha izquierda > Desactivar efecto
+    Shift+Flecha arriba > Subir efecto
+    Shift+Flecha abajo > Bajar efecto
+PostProcessHUD: "Posprocesado"
+ResetShader: "Restablecer el efecto"
+ShaderLocked: "Bloqueado"
+ShaderLockedDescription: "No se puede activar ni mover: lo controla un script Lua"
+ShaderResetUniform: "r"
+Underwater: "Bajo el agua"
+Version: "Versión"
+
+
+# Efectos incluidos
+
+AdjustmentsDescription: "Ajustes de color."
+BloomDescription: "Resplandor calculado con luz (casi) lineal."
+DebugDescription: "Efecto de depuración."
+DebugHeaderDepth: "Profundidad"
+DebugHeaderNormals: "Normales"
+DisplayDepthFactorName: "Factor de color de la profundidad"
+DisplayDepthFactorDescription: "Relación entre la profundidad de un píxel y su color. Con valores altos la imagen es más clara."
+DisplayDepthName: "Ver la profundidad"
+DisplayNormalsName: "Ver las normales"
+NormalsInWorldSpace: "Normales en el espacio del mundo"
+ContrastLevelDescription: "Nivel de contraste."
+ContrastLevelName: "Contraste"
+GammaLevelDescription: "Nivel de gamma."
+GammaLevelName: "Gamma"
+StrengthLevelName: "Fuerza"
+StrengthLevelDescription: "Fuerza del efecto."
+RadiusLevelName: "Radio"
+RadiusLevelDescription: "Radio del efecto."
+SkyFactorLevelName: "Factor del cielo"
+SkyFactorLevelDescription: "Multiplica la luz que viene directamente del cielo."
+BloomClampLevelName: "Límite"
+BloomClampLevelDescription: "Limita el brillo del resplandor al mezclarlo con la escena."
+BloomThresholdLevelName: "Umbral"
+BloomThresholdLevelDescription: "Ignora los píxeles con menos brillo que este valor. No afecta al cielo."

@@ -1,0 +1,25 @@
+diff --git a/libcxx/src/filesystem/operations.cpp b/libcxx/src/filesystem/operations.cpp
+index 6253d155..bf2a53a5 100644
+--- a/libcxx/src/filesystem/operations.cpp
++++ b/libcxx/src/filesystem/operations.cpp
+@@ -36,6 +36,7 @@
+ #endif
+ #include <fcntl.h> /* values for fchmodat */
+ #include <time.h>
++#include <fstream>
+ 
+ #if __has_include(<sys/sendfile.h>)
+ #  include <sys/sendfile.h>
+@@ -52,6 +53,12 @@
+ #  pragma comment(lib, "rt")
+ #endif
+ 
++#ifdef __PS4__ // PS4: sin sendfile
++#  undef _LIBCPP_FILESYSTEM_USE_SENDFILE
++#  undef _LIBCPP_FILESYSTEM_USE_COPYFILE
++#  define _LIBCPP_FILESYSTEM_USE_FSTREAM
++
++#endif
+ _LIBCPP_BEGIN_NAMESPACE_FILESYSTEM
+ 
+ using detail::capture_errno;

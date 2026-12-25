@@ -1,0 +1,35 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f5793df..f7aa373 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,20 +1,10 @@
+-# Copyright 2019, 2021 Peter Dimov
+-# Distributed under the Boost Software License, Version 1.0.
+-# See accompanying file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt
+-
+-cmake_minimum_required(VERSION 3.5...3.16)
+-
+-# The default build type must be set before project()
+-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+-  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+-  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
+-endif()
+-
+-project(Boost VERSION 1.83.0 LANGUAGES CXX)
+-
+-set(BOOST_SUPERPROJECT_VERSION ${PROJECT_VERSION})
+-set(BOOST_SUPERPROJECT_SOURCE_DIR ${PROJECT_SOURCE_DIR})
+-
+-list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/tools/cmake/include)
+-
+-include(BoostRoot)
++cmake_minimum_required(VERSION 3.5)
++project(boostlibs CXX)
++set(CMAKE_CXX_STANDARD 17)
++file(GLOB PO libs/program_options/src/*.cpp)
++list(FILTER PO EXCLUDE REGEX winmain)
++add_library(boost_program_options STATIC ${PO})
++add_library(boost_iostreams STATIC libs/iostreams/src/file_descriptor.cpp libs/iostreams/src/mapped_file.cpp libs/iostreams/src/zlib.cpp libs/iostreams/src/gzip.cpp)
++target_compile_definitions(boost_program_options PRIVATE BOOST_ALL_NO_LIB)
++target_compile_definitions(boost_iostreams PRIVATE BOOST_ALL_NO_LIB BOOST_IOSTREAMS_USE_DEPRECATED)
++install(TARGETS boost_program_options boost_iostreams DESTINATION lib)

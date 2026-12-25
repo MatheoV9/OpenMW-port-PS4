@@ -1,0 +1,249 @@
+# Consola
+
+ConsoleWindow: "Consola"
+
+# Ventana de depuración
+
+DebugWindow: "Depuración"
+LogViewer: "Registro"
+LuaProfiler: "Tiempos de Lua"
+PhysicsProfiler: "Tiempos de la física"
+
+
+# Mensajes
+
+AskLoadLastSave: "La última partida guardada es ''{save}''. ¿Quieres cargarla?"
+BuildingNavigationMesh: "Preparando los caminos"
+InitializingData: "Preparando los datos..."
+LoadingExterior: "Cargando la zona"
+LoadingFailed: "No se pudo cargar la partida"
+LoadingInterior: "Cargando la zona"
+LoadingInProgress: "Cargando la partida"
+LoadingRequiresNewVersionError: |-
+    Esta partida se guardó con una versión más nueva de OpenMW y no se puede abrir.
+    Actualiza OpenMW para cargarla.
+LoadingRequiresOldVersionError: |-
+    Esta partida se guardó con una versión vieja de OpenMW, en un formato que ya no se admite.
+    Cárgala y guárdala con {version} para actualizarla.
+NewGameConfirmation: "¿Quieres empezar un juego nuevo y perder el actual?"
+QuitGameConfirmation: "¿Salir del juego?"
+SaveGameDenied: "Ahora no se puede guardar la partida."
+SavingInProgress: "Guardando..."
+ScreenshotFailed: "No se pudo guardar la captura"
+ScreenshotMade: "Se guardó {file}"
+
+
+# Menú de partidas
+
+DeleteGame: "Borrar partida"
+DeleteGameConfirmation: "¿Seguro que quieres borrar esta partida?"
+EmptySaveNameError: "¡La partida necesita un nombre!"
+Health: "Salud"
+Level: "Nivel"
+LoadGameConfirmation: "¿Quieres cargar una partida y perder la actual?"
+MissingContentFilesConfirmation: |-
+    Los archivos del juego y mods activados no son los mismos de esta partida.
+    Puede haber errores al cargar o al jugar.
+    ¿Quieres seguir?
+MissingContentFilesList: |-
+  {files, plural,
+    one{\n\nFalta un archivo: }
+    other{\n\nFaltan {files} archivos:\n}
+  }
+MissingContentFilesListCopy: |-
+  {files, plural,
+    one{\n\nCopiar pone su nombre en el portapapeles.}
+    other{\n\nCopiar pone sus nombres en el portapapeles.}
+  }
+OverwriteGameConfirmation: "¿Seguro que quieres reemplazar esta partida?"
+SelectCharacter: "Elegir personaje..."
+TimePlayed: "Tiempo de juego"
+
+
+# Menú de opciones
+
+ActorsProcessingRange: "Distancia de los personajes activos"
+ActorsProcessingRangeValue: "Distancia de los personajes activos ({value, number, :: group-off})"
+Anisotropy: "Filtro anisotrópico"
+AnisotropyValue: "Filtro anisotrópico ({value})"
+Audio: "Sonido"
+AudioEffects: "Efectos"
+AudioFootsteps: "Pasos"
+AudioMaster: "General"
+AudioMusic: "Música"
+AudioVoice: "Voces"
+AutoSaveOnResting: "Guardar al descansar"
+BestAttack: "Usar siempre el mejor ataque"
+CameraSensitivity: "Sensibilidad de la cámara"
+CameraZoomIn: "Acercar la cámara"
+CameraZoomOut: "Alejar la cámara"
+ChangeRequiresRestart: "Este cambio se verá al volver a abrir el juego."
+ClampLighting: "Limitar la luz"
+ClampLightingTooltip: |-
+    Limita el brillo de la luz a (1, 1, 1), como en el Morrowind original.
+    Evita colores muy brillantes o corridos, pero puede apagar la iluminación.
+ClassicFalloff: "Atenuación clásica"
+ClassicFalloffTooltip: |-
+    De fábrica: no
+    Usa la fórmula original para apagar las luces con la distancia, sin apagado temprano.
+
+    Con esa fórmula la luz nunca llega del todo a cero.
+    Es lo correcto, pero puede dejar cortes visibles porque las luces no llegan a toda la escena.
+    El apagado temprano disimula esos cortes y oscurece un poco la escena.
+
+    Morrowind usa la fórmula original: actívala si no te gusta la diferencia de brillo.
+    También puedes cambiar el brillo mínimo de interiores.
+ConfirmResetBindings: "¿Volver todos los controles a los de fábrica?"
+ConfirmResolution: "La resolución cambia en el momento. ¿Quieres seguir?"
+Controller: "Mando"
+Controls: "Controles"
+Crosshair: "Mira"
+DelayLow: "Rápido"
+DelayHigh: "Lento"
+DetailLevel: "Detalle"
+Difficulty: "Dificultad"
+DifficultyValue: "Dificultad ({value})"
+DifficultyEasy: "Fácil"
+DifficultyHard: "Difícil"
+DistanceHigh: "Lejos"
+DistanceLow: "Cerca"
+EnableController: "Usar el mando"
+FieldOfView: "Campo de visión"
+FieldOfViewValue: "Campo de visión ({value, number, ::.00})"
+FieldOfViewHigh: "Amplio"
+FieldOfViewLow: "Cerrado"
+ForcePerPixelLighting: "Luz por píxel"
+ForcePerPixelLightingTooltip: |-
+    Calcula la luz en cada píxel. De fábrica solo la usan los objetos con relieve.
+
+    Cambia el aspecto respecto del juego original, porque algunas luces de Morrowind están pensadas para calcularse por vértice.
+
+    El pasto y las partículas no usan esta opción.
+FrameRateHint: "Consejo: toca el panel táctil\npara ver los cuadros por segundo."
+GammaCorrection: "Corrección de gamma"
+GammaCorrectionValue: "Corrección de gamma ({value, number, ::.00})"
+GammaDark: "Oscuro"
+GammaLight: "Claro"
+GmstOverridesL10n: "Usar primero los textos de los archivos ESM"
+InvertXAxis: "Invertir eje X"
+InvertYAxis: "Invertir eje Y"
+Language: "Idioma"
+LanguageNote: "Nota: los textos de los archivos ESM (diálogos, misiones, objetos) no cambian con estas opciones."
+LightingMethod: "Tipo de iluminación"
+LightingMethodShaders: "Shaders"
+LightingMethodShadersCompatibility: "Shaders (compatibilidad)"
+LightingResetToDefaults: "Vuelve a los valores de fábrica. ¿Quieres seguir? El tipo de iluminación cambia al volver a abrir el juego."
+Lights: "Luces"
+LightsBoundingSphereMultiplier: "Alcance de las luces"
+LightsBoundingSphereMultiplierValue: "Alcance de las luces ({value, number, ::.00})"
+LightsBoundingSphereMultiplierTooltip: "De fábrica: 1.65\nMultiplica la esfera que ocupa cada luz.\nCon valores altos la luz se apaga más suave, pero hacen falta más luces por objeto.\n\nNo cambia la fuerza de las luces."
+LightsFadeStartMultiplier: "Inicio del desvanecido"
+LightsFadeStartMultiplierValue: "Inicio del desvanecido ({value, number, ::.00})"
+LightsFadeStartMultiplierTooltip: "De fábrica: 0.85\nParte de la distancia máxima en la que las luces empiezan a desvanecerse.\n\nCon un valor bajo la transición es más lenta; con uno alto, más rápida."
+LightsLightingMethodTooltip: "Cómo se manejan las luces.\n\n
+    \"Shaders (compatibilidad)\" conviene en equipos viejos, con un máximo de luces cercano a 8.\n\n
+    \"Shaders\" tiene las mismas ventajas y permite más luces casi sin perder rendimiento en equipos modernos."
+LightsMaximumDistance: "Distancia máxima de las luces"
+LightsMaximumDistanceValue: "Distancia máxima de las luces ({value, number, :: group-off})"
+LightsMaximumDistanceTooltip: "De fábrica: 8192\nDistancia máxima a la que se ven las luces, en unidades del juego.\n\nCon 0 no hay límite."
+LightsMinimumInteriorBrightness: "Brillo mínimo de interiores"
+LightsMinimumInteriorBrightnessValue: "Brillo mínimo de interiores ({value, number, ::.00})"
+LightsMinimumInteriorBrightnessTooltip: "De fábrica: 0.08\nBrillo ambiental mínimo de los interiores.\n\nSúbelo si los interiores se ven muy oscuros.\n\nNo tiene efecto con la atenuación clásica."
+MatchSunlightToSun: "Alinear la luz con el sol"
+MatchSunlightToSunTooltip: |-
+    En Morrowind, la posición del sol en el cielo no coincide con la dirección de su luz.
+    Eso se mantiene por compatibilidad.
+
+    Esta opción hace que la luz venga de donde se ve el sol.
+MaxLights: "Máximo de luces"
+MaxLightsValue: "Máximo de luces ({value, number, :: group-off})"
+MaxLightsTooltip: "De fábrica: 8\nCantidad máxima de luces por objeto.\n\nCon un número bajo, algunas luces aparecen y desaparecen, como en el Morrowind original."
+MenuHelpDelay: "Demora de la ayuda"
+MenuTransparency: "Transparencia de los menús"
+MouseAndKeyboard: "Ratón y teclado"
+PostProcessing: "Posprocesado"
+PostProcessingIsNotEnabled: "El posprocesado está desactivado"
+PostProcessingTooltip: "Se ajusta en la ventana de posprocesado."
+Preferences: "General"
+PrimaryLanguage: "Idioma principal"
+PrimaryLanguageTooltip: "Los textos de este idioma se usan primero."
+QualityHigh: "Alta"
+QualityLow: "Baja"
+QualityMedium: "Media"
+RainRippleDetail: "Ondas de la lluvia"
+RainRippleDetailDense: "Muchas"
+RainRippleDetailSimple: "Simples"
+RainRippleDetailSparse: "Pocas"
+RebindAction: "Toca el botón o la tecla que quieras para esta acción."
+ReflectionShaderDetail: "Detalle del reflejo"
+ReflectionShaderDetailActors: "Personajes"
+ReflectionShaderDetailGroundcover: "Pasto"
+ReflectionShaderDetailObjects: "Objetos"
+ReflectionShaderDetailSky: "Cielo"
+ReflectionShaderDetailTerrain: "Terreno"
+ReflectionShaderDetailWorld: "Mundo"
+Refraction: "Refracción"
+ResetControls: "Restablecer controles"
+Screenshot: "Captura de pantalla"
+Scripts: "Mods"
+ScriptsDisabled: "Carga una partida para ver las opciones de los mods."
+SecondaryLanguage: "Idioma secundario"
+SecondaryLanguageTooltip: "Se usa para los textos que falten en el idioma principal."
+SensitivityHigh: "Alta"
+SensitivityLow: "Baja"
+SettingsWindow: "Opciones"
+Subtitles: "Subtítulos"
+SunlightScattering: "Dispersión de la luz del sol"
+TestingExteriorCells: "Probando zonas exteriores"
+TestingInteriorCells: "Probando zonas interiores"
+TextureFiltering: "Filtro de texturas"
+TextureFilteringBilinear: "Bilineal"
+TextureFilteringNearest: "Más cercano"
+TextureFilteringDisabled: "Ninguno"
+TextureFilteringOther: "Otro"
+TextureFilteringTrilinear: "Trilineal"
+ToggleHUD: "Mostrar u ocultar la interfaz"
+TogglePostProcessorHUD: "Ventana de posprocesado"
+TransparencyFull: "Total"
+TransparencyNone: "Ninguna"
+Video: "Video"
+ViewDistance: "Distancia de visión"
+ViewDistanceValue: "Distancia de visión ({value, number, ::.00})"
+ViewDistanceValueCells: "Distancia de visión (×{cells, number, ::.00})"
+VSync: "Sincronización vertical"
+VSyncAdaptive: "Adaptable"
+Water: "Agua"
+WaterShader: "Agua con shaders"
+WaterShaderTextureQuality: "Calidad de la textura"
+WindowBorder: "Borde de la ventana"
+WindowMode: "Modo de pantalla"
+WindowModeFullscreen: "Pantalla completa"
+WindowModeHint: "Consejo: la ventana sin bordes\nusa siempre la resolución de la pantalla."
+WindowModeWindowed: "En ventana"
+WindowModeWindowedFullscreen: "Ventana sin bordes"
+WobblyShores: "Orillas con movimiento"
+
+
+# Botones del mando
+
+EnchantType: "Tipo"
+InventorySelect: "Poner"
+JournalQuests: "Misiones"
+JournalShowAll: "Ver todas"
+LoadingSelectCharacter: "Cambiar personaje"
+RechargeSelect: "Recargar"
+RepairTool: "Herramienta"
+
+# Mando de PlayStation
+
+PadCross: "Cruz"
+PadCircle: "Círculo"
+PadSquare: "Cuadrado"
+PadTriangle: "Triángulo"
+PadTouch: "Panel táctil"
+PadUp: "Flecha arriba"
+PadDown: "Flecha abajo"
+PadLeft: "Flecha izquierda"
+PadRight: "Flecha derecha"
+PadLeftStick: "Palanca izquierda"
+PadRightStick: "Palanca derecha"
